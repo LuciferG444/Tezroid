@@ -1,0 +1,5 @@
+const { chromium } = require('playwright'); (async () => { const b = await chromium.launch(); const p = await b.newPage()
+const W = 'river lamp stone winter garden letter silver window mother thunder market candle forest silence harbour bridge morning captain'.split(' '); let r = 7; const pick = () => W[(r = (r * 48271) % 2147483647) % W.length]
+const para = i => `<p>Paragraph ${i}. The ${pick()} was near the ${pick()} when Mira found a ${pick()}, and the ${pick()} fell beside her ${pick()} while the ${pick()} moved over the ${pick()} in long grey ${pick()} lines. End${i}.</p>`
+const all = []; const c = n => `<h1 style="page-break-before:${n > 1 ? 'always' : 'auto'}">Chapter ${n}</h1>` + Array.from({ length: 24 }, (_, i) => { const t = para(i + 1); all.push([n, t.slice(3, -4)]); return t }).join('')
+await p.setContent('<title>Lamp Keeper</title><body style="font:16px serif">' + [1, 2, 3, 4].map(c).join('')); await p.pdf({ path: 'books/Lamp Keeper.pdf', format: 'A5', outline: true, tagged: true, margin: { top: '20mm', bottom: '20mm', left: '15mm', right: '15mm' } }); require('fs').writeFileSync('/tmp/pdf.json', JSON.stringify(all)); await b.close() })()

@@ -1,0 +1,25 @@
+'use strict'
+/* Small helpers shared by the other scripts. */
+const $ = s => document.querySelector(s)
+
+function h (tag, props, ...kids) {
+  const e = document.createElement(tag)
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v)
+    else if (k in e && k !== 'list') e[k] = v
+    else if (v !== false && v != null) e.setAttribute(k, v)
+  }
+  e.append(...kids.flat().filter(x => x != null && x !== false))
+  return e
+}
+async function api (path, body) {
+  const r = await fetch('/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const v = await r.json()
+  if (!r.ok) throw new Error(v.error || 'Something went wrong')
+  return v
+}
+let toastT
+function toast (m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true }, 1600 + m.length * 55) }
+const run = f => async (...a) => { try { return await f(...a) } catch (e) { toast(e.message) } }
+const wait = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms) } }
+const plural = (n, w) => n.toLocaleString() + ' ' + w + (n === 1 ? '' : 's')

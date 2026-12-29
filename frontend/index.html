@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tezroid</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="write.css">
+<link rel="stylesheet" href="phone.css">
+</head>
+<body data-theme="light" data-color="blue">
+<nav id="menu" aria-label="Menu"></nav>
+<section id="library">
+  <header class="bar">
+    <h1>Tezroid</h1>
+    <span class="grow"></span>
+    <span class="win"></span>
+  </header>
+  <nav id="views" aria-label="Library"></nav>
+  <main>
+    <div id="tools"></div>
+    <div id="shelf"></div>
+  </main>
+  <div hidden>
+    <button id="lib-write"></button><button id="lib-names"></button><button id="lib-voice"></button><button id="lib-ai"></button><button id="lib-look"></button><button id="lib-web"></button><button id="lib-open"></button>
+  </div>
+</section>
+
+<section id="novel" hidden>
+  <header class="bar">
+    <button id="n-lib" class="quiet ico" aria-label="Back to library"></button>
+    <div id="n-title" class="grow"></div>
+    <span id="n-orig"></span>
+    <button id="n-more" class="quiet ico" aria-haspopup="menu" aria-label="Options"></button>
+    <button id="n-look" hidden></button>
+  </header>
+  <div id="n-body"></div>
+</section>
+
+<section id="reader" hidden>
+  <header class="bar" id="r-top">
+    <button id="b-lib" class="quiet ico" aria-label="Back to the novel's page"></button>
+    <button id="where" class="grow"></button>
+    <span id="b-orig"></span>
+    <button id="b-mark" class="quiet ico" aria-pressed="false" aria-label="Bookmark this place"><svg width="17" height="22" viewBox="0 0 13 17" aria-hidden="true"><path d="M1.5 1.5h10v13.6l-5-3.9-5 3.9z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+    <button id="b-more" class="quiet ico" aria-haspopup="menu" aria-label="More"></button>
+  </header>
+  <div id="stage">
+    <div id="view" tabindex="-1"><article id="page"></article><i id="tail" aria-hidden="true"></i></div>
+    <div id="strip" aria-hidden="true"><span id="s-ch"></span><span id="s-pct"></span></div>
+  </div>
+  <div id="low">
+    <footer id="foot">
+      <div class="go">
+        <button id="prev" class="quiet ico" aria-label="Previous chapter"></button>
+        <div id="track" role="slider" aria-label="Position in the novel" tabindex="0"><i></i></div>
+        <button id="next" class="quiet ico" aria-label="Next chapter"></button>
+      </div>
+      <span id="pct"></span>
+      <div class="five">
+        <button id="b-toc" class="quiet">Chapters</button>
+        <button id="b-listen" class="quiet" aria-pressed="false">Listen</button>
+        <button id="b-ai" class="quiet">AI</button>
+        <button id="b-notes" class="quiet">Notes</button>
+        <button id="b-look" class="quiet">Text</button>
+      </div>
+    </footer>
+    <div id="player" role="region" aria-label="Narrator" hidden></div>
+  </div>
+  <nav id="toc" class="side left" hidden aria-label="Chapters"></nav>
+  <aside id="panel" class="side right" hidden></aside>
+  <div hidden><button id="b-search"></button><button id="b-names"></button><button id="b-art"></button></div>
+</section>
+
+<section id="writer" hidden>
+  <div id="w-home" hidden></div>
+  <div id="w-toc" hidden>
+    <header class="bar">
+      <button id="t-back" class="quiet ico" aria-label="Back to my novels"></button>
+      <div id="t-title" class="grow"></div>
+    </header>
+    <div id="t-body"></div>
+  </div>
+  <div id="w-desk" hidden>
+    <header class="bar">
+      <button id="w-back" class="quiet ico" aria-label="Contents page of this novel"></button>
+      <button id="w-where" class="grow"></button>
+      <button id="w-chapters" class="quiet ico" aria-label="Chapters"></button>
+      <button id="w-more" class="quiet ico" aria-haspopup="menu" aria-label="More"></button>
+      <span id="w-tabs" hidden></span><button id="w-export" hidden></button><button id="w-focus" hidden></button>
+    </header>
+    <div id="w-find" hidden></div>
+    <div id="w-stage">
+      <div id="w-scroll"><div id="w-sheet">
+        <textarea id="w-title" rows="1" aria-label="Chapter title"></textarea>
+        <div id="w-page" contenteditable="true" spellcheck="true" autocapitalize="sentences" role="textbox" aria-multiline="true" aria-label="Chapter text"></div>
+        <div id="w-foot" hidden></div>
+      </div></div>
+    </div>
+    <footer id="w-status"></footer>
+    <div id="w-tools" role="toolbar" aria-label="Writing tools"></div>
+    <nav id="w-list" aria-label="Chapters"></nav>
+    <aside id="w-panel" hidden></aside>
+    <button id="w-leave" class="quiet" hidden>Leave focus</button>
+  </div>
+</section>
+
+<div id="seltools" hidden></div>
+<div id="web" role="status" hidden></div>
+<div id="job" hidden></div>
+<div id="toast" role="status" hidden></div>
+<nav id="tabs" aria-label="Main"></nav>
+<div id="scrim" hidden></div>
+<div id="busy" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<script src="os.js"></script>
+<script src="util.js"></script>
+<script src="narrate.js"></script>
+<script src="art.js"></script>
+<script src="names.js"></script>
+<script src="write.js"></script>
+<script src="contents.js"></script>
+<script src="cover.js"></script>
+<script src="novel.js"></script>
+<script src="refine.js"></script>
+<script src="app.js"></script>
+<script src="menu.js"></script>
+<script src="web.js"></script>
+<script src="scan.js"></script>
+<script src="phone.js"></script>
+</body>
+</html>

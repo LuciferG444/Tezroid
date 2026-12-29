@@ -1,0 +1,3 @@
+// Old tests expect a novel to open at its text, so this presses Continue.
+const pw = require('/tmp/ui/node_modules/playwright'); const l = pw.chromium.launch.bind(pw.chromium)
+pw.chromium.launch = async (...a) => { const b = await l(...a); const fix = o => { const f = o.newPage.bind(o); o.newPage = async (...x) => { const p = await f(...x); await p.addInitScript(() => addEventListener('DOMContentLoaded', () => new MutationObserver(() => { if (!document.querySelector('#novel').hidden) document.querySelector('#n-go').click() }).observe(document.querySelector('#novel'), { attributes: true }))); return p } }; fix(b); const c = b.newContext.bind(b); b.newContext = async (...x) => { const k = await c(...x); fix(k); return k }; return b }

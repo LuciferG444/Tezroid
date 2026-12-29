@@ -1,0 +1,33 @@
+// Narrator, writer, settings, dialogs.
+const { start } = require('./lib.js'); const B = '/home/claude/test/books/'
+;(async () => {
+  const { p, ok, end, swipe, shot, calls } = await start(8943)
+  const ev = (f, a) => p.evaluate(f, a); const w = n => p.waitForTimeout(n)
+  await ev(b => phoneOpen([b + 'talk.epub'], 0), B); await p.waitForSelector('#novel:not([hidden]) #n-go'); await p.tap('#n-go'); await p.waitForSelector('#page p'); await w(300)
+  await ev(() => { window.SPEAK = 500 }); await p.touchscreen.tap(206, 700); await w(300); await p.tap('#b-listen'); await w(500); ok(await p.isVisible('#player'), 'narrator starts'); await shot('c1')
+  let s = await calls('speak'); ok(s.length > 0 && s[0][3] === 'en-us-x-iob-local', 'main voice: ' + s[0]?.[3]); await w(1500); ok((await calls('speak')).length > s.length, 'goes on')
+  ok((await calls('narrator')).pop()[1] === true, 'Android is told'); await p.tap('#player .main'); await w(200); ok((await calls('narrator')).pop()[2] === false, 'pause'); const k = (await calls('speak')).length; await w(900); ok((await calls('speak')).length === k, 'silent while paused')
+  await p.tap('#player button[aria-label=Play]'); await w(200); await p.touchscreen.tap(206, 500); await w(300); await shot('c2'); await p.touchscreen.tap(206, 400); await w(200); await p.tap('#player .now'); await w(500); await shot('c3'); await ev(() => phoneBack()); await p.tap('#player button[aria-label=Stop]'); await w(200); ok(await ev(() => $('#player').hidden), 'stop'); ok((await calls('narrator')).pop()[1] === false, 'Android is told of the end')
+  ok(await ev(() => langOf('यह एक कहानी है') === 'hi' && resolve('', 'n', 'hi') === 'win:hi-in-x-hia-local'), 'Hindi voice')
+  await ev(() => { phoneBack() }); await w(400); await ev(() => phoneBack()); await w(400)
+  // dialogs of the library
+  for (const [f, n] of [['libLook()', 'c4'], ['libVoice()', 'c5'], ['aiSetup()', 'c6'], ['libNames()', 'c7'], ['webMode()', 'c8'], ['backupBox()', 'c9'], ['guideBox()', 'c10'], ['aboutBox()', 'c11'], ['linkBox()', 'c12']]) { await ev(f); await w(500); ok(await ev(() => $('#dlg').open), f); await shot(n); await ev(() => phoneBack()); ok(!(await ev(() => $('#dlg').open)), 'back closes ' + f) }
+  await ev(() => aiSetup()); await w(500); await p.fill('#dlg input[aria-label="Address of the PC"]', '192.168.1.5'); await ev(() => document.activeElement.blur()); await w(2600); ok((await ev(() => api('settings'))).urls.ollama === 'http://192.168.1.5:11434/v1', 'address of the PC is completed'); await ev(() => phoneBack())
+  await ev(() => popMenu($('#tabs').lastChild, tintItems(appearance))); await w(250); await shot('c13'); await p.tap('#drop button:has-text("Dark")'); await w(200); ok((await calls('look')).pop()[1] === true, 'light signs on a dark app'); await shot('c14')
+  await ev(() => details(shelfList[0].id)); await w(300); await shot('c15'); await p.tap('.stars.set button:nth-child(4)'); await p.tap('#dlg .seg button:has-text("On hold")'); await p.fill('#dlg input[placeholder^=New]', 'Best'); await p.tap('#dlg button:has-text("Add")'); await w(300); await p.tap('#dlg button:has-text("Done")'); await w(200); ok(await p.isVisible('#views button:has-text("Best")'), 'collection chip')
+  await ev(() => $('.cell').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))); await w(250); ok(await p.isVisible('#drop'), 'holding a novel shows its options'); await shot('c16'); await p.tap('#drop button:has-text("Export")'); await w(700); await shot('c17'); await p.tap('#dlg button:has-text("Share")'); ok(/\.epub$/.test((await calls('share'))[0]?.[1]), 'share the export')
+  await ev(() => popMenu($('#tabs').lastChild, tintItems(appearance))); await p.tap('#drop button:has-text("Light")')
+  // writer
+  await p.tap('#tabs button:has-text("Write")'); await w(500); await shot('c18'); await p.fill('#w-home input', 'My tale'); await p.tap('#w-home button.main'); await w(800); await p.tap('#w-page'); await ev(() => phoneInsets({ top: 32, bottom: 0, left: 0, right: 0, cut: 32, low: 0, keys: true })); await p.setViewportSize({ width: 412, height: 560 }); await w(200)
+  await p.keyboard.type('She said, "Go now" and left -- fast. It\'s late.'); await p.keyboard.press('Enter'); await p.keyboard.type('Second line'); await w(900); await shot('c19')
+  const t = await ev(() => $('#w-page').textContent); ok(t.includes('“Go now”') && t.includes('—') && t.includes('It’s'), 'curly quotes: ' + t); ok(await ev(() => $('#w-saved').textContent) === 'Saved', 'saved')
+  await p.tap('#w-tools button[aria-label=Bold]'); await p.keyboard.type(' bold'); ok(/<b>/.test(await ev(() => pageHTML())), 'bold'); await p.tap('#w-tools button:has-text("* * *")'); ok(/<hr>/.test(await ev(() => pageHTML())), 'scene break')
+  await ev(() => { document.activeElement.blur(); phoneInsets({ top: 32, bottom: 20, left: 0, right: 0, cut: 32, low: 0, keys: false }) }); await p.setViewportSize({ width: 412, height: 892 }); await w(300); await shot('c20')
+  await p.tap('#w-more'); await w(250); await shot('c21'); await p.tap('#drop button:has-text("Names")'); await w(400); await shot('c22'); const nm = await ev(() => $('#w-panel .nm span').textContent); await p.tap('#w-panel .nm button:has-text("Insert")'); await w(300); ok((await ev(() => $('#w-page').textContent)).includes(nm), 'name put in'); ok(await ev(() => $('#w-panel').hidden), 'sheet closes')
+  for (const [k, n] of [['people', 'c23'], ['notes', 'c24'], ['pics', 'c25'], ['ai', 'c26']]) { await ev(k => wOpen(k, true), k); await w(400); await shot(n); await ev(() => phoneBack()); await w(100) }
+  await p.tap('#w-chapters'); await w(300); await shot('c27'); await p.tap('#w-list button:has-text("New chapter")'); await w(600); ok(await ev(() => live().length) === 2, 'new chapter'); ok(await ev(() => $('#w-list').hidden), 'list closes')
+  await ev(() => phoneBack()); await w(400); ok(await p.isVisible('#w-toc'), 'contents'); await shot('c28'); await p.tap('.t-more'); await w(250); await shot('c29'); await p.tap('#drop button:has-text("Move down")'); await w(400); ok(await ev(() => live()[1].words > 0), 'chapter moved')
+  await ev(() => $('#w-export').click()); await w(700); ok(await p.isVisible('#dlg button:has-text("Read it as a reader")'), 'export'); await p.tap('#dlg button:has-text("Read it as a reader")'); await w(900); ok(await p.isVisible('#novel'), 'own novel opens in the reader'); await shot('c30'); await ev(() => phoneBack()); await w(400)
+  await p.tap('#tabs button:has-text("Write")'); await w(400); await shot('c31'); await ev(() => phoneBack()); await w(400); ok(await p.isVisible('#library'), 'home again')
+  await end()
+})().catch(e => { console.log(e); process.exit(1) })
