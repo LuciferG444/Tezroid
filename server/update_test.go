@@ -293,3 +293,30 @@ func TestUpdateWebNovelFromFile(t *testing.T) {
 	c.idle()
 	want(t, "goes on", c.numbers(id), upTo(1, 8))
 }
+
+// The first file of a novel that grew since must not come in its place.
+func TestUpdateOpenFirstFileAgain(t *testing.T) {
+	d := t.TempDir()
+	c := webServer(t, filepath.Join(d, "data"), filepath.Join(d, "lib"))
+	src := tale(t, "old.epub", "Harbour", 1, 2, 5, 6)
+	var o struct{ Book store.Entry }
+	c.must("/api/open", M{"path": src}, &o)
+	id := o.Book.ID
+	c.s.copies.Wait()
+	var u updAnswer
+	c.must("/api/update/file", M{"b": id, "path": tale(t, "new.epub", "Harbour", upTo(1, 8)...)}, &u)
+	c.must("/api/update/apply", M{"b": id, "add": u.fresh()}, nil)
+	drop := func() { // as after a new start of the app
+		c.s.swapBook(id, func() error { return nil })
+		c.must("/api/open", M{"path": src}, &o)
+		c.s.copies.Wait()
+		want(t, "id", o.Book.ID, id)
+	}
+	drop()
+	want(t, "chapters", o.Book.Chapters, 8)
+	want(t, "text", c.numbers(id), upTo(1, 8))
+	c.must("/api/remove", M{"b": id}, nil)
+	drop()
+	want(t, "chapters after removing it", o.Book.Chapters, 8)
+	want(t, "text after removing it", c.numbers(id), upTo(1, 8))
+}

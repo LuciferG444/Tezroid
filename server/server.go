@@ -231,6 +231,13 @@ func (s *Server) openPath(p string) (any, error) {
 		}
 		return nil, err
 	}
+	// The library's copy may hold more chapters by now than the file it was made from.
+	if at := s.St.BookPath(b.ID); at != "" && at != p {
+		if mine, err := s.book(b.ID); err == nil {
+			b.Close()
+			return s.opened(mine)
+		}
+	}
 	s.mu.Lock()
 	if old := s.open[b.ID]; old != nil {
 		b.Close()
