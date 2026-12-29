@@ -4,3 +4,4 @@
 *.keystore
 password.txt
 *.idsig
+!download/Tezroid.apk
