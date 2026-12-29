@@ -137,7 +137,7 @@ function choose (v) {
 // show opens the text, where the reader stopped or at a chapter.
 function show (v, to) {
   narStop(); nv = null; $('#novel').hidden = true
-  book = { ...v.book, web: v.web }; names = v; marks = v.marks; edited = new Set(v.edited); cache.clear(); orig = !!to?.orig; toc = orig ? v.raw : v.toc; sel = []; fixes = v.fixes; shownSrc = ''; voiceLang = ''; artOpen(); drawOrig()
+  book = { ...v.book, web: v.web, shift: v.shift }; names = v; marks = v.marks; edited = new Set(v.edited); cache.clear(); orig = !!to?.orig; toc = orig ? v.raw : v.toc; sel = []; fixes = v.fixes; shownSrc = ''; voiceLang = ''; artOpen(); drawOrig()
   $('#library').hidden = true; $('#reader').hidden = false; $('#toc').hidden = true; closePanel()
   if (to?.ch != null) load(to.ch, { frag: to.frag, block: to.block }); else load(Math.min(book.progress.ch, book.chapters - 1), { block: book.progress.block })
   if (edited.size) refreshToc()
@@ -241,7 +241,7 @@ function moved () {
   const p = place(); const f = (ch + p.frac) / book.chapters
   $('#track i').style.width = f * 100 + '%'
   $('#pct').textContent = $('#s-pct').textContent = `${ch + 1} / ${book.chapters}  ·  ${(f * 100).toFixed(1)}%`
-  pend = { b: book.id, ch, block: p.block, frac: f }; saveP()
+  pend = { b: book.id, ch, block: p.block, frac: f, shift: book.shift }; saveP()
   $('#b-mark').setAttribute('aria-pressed', !!here())
   const t = current(); if (t !== shownToc) { shownToc = t; header(); markToc() }
 }

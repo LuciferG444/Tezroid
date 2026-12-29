@@ -12,7 +12,7 @@ import (
 	"tezreader/rules"
 )
 
-func build(t *testing.T, files map[string]string) string {
+func build(t testing.TB, files map[string]string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "b.epub")
 	f, _ := os.Create(p)

@@ -81,7 +81,8 @@ function drawWeb () {
 async function webFresh () {
   if (book?.web) {
     const id = book.id; const was = book.chapters; const v = await api('open', { id }); if (book?.id !== id || v.book.chapters === was) return
-    names = v; book = { ...v.book, web: v.web, progress: book.progress }; toc = orig ? v.raw : v.toc; await refreshToc()
+    if (v.shift !== (book.shift || 0)) return placeLost()
+    names = v; book = { ...v.book, web: v.web, shift: v.shift, progress: book.progress }; toc = orig ? v.raw : v.toc; await refreshToc()
   } else if (nv?.web) {
     const id = nv.book.id; const v = await api('open', { id }); if (nv?.book.id !== id) return
     const same = v.book.chapters === nv.book.chapters; const y = $('#n-body').scrollTop; if (same) { nv.web = v.web; return } nv = v; drawNovel(); $('#n-body').scrollTop = y

@@ -74,8 +74,6 @@ type webState struct {
 	gone   bool // the person pressed Stop
 }
 
-func (s *Server) webPath(id string) string { return filepath.Join(s.St.BookDir(id), "web.json") }
-
 // webInfo returns a copy of what is known about a novel's site, or nil.
 func (s *Server) webInfo(id string) *web.Info {
 	dir := s.St.BookDir(id)
@@ -107,7 +105,7 @@ func (s *Server) setWeb(id string, i *web.Info) error {
 		}
 	})
 	dir := s.St.BookDir(id)
-	if err := store.Save(filepath.Join(dir, "web.json"), i); err != nil {
+	if err := i.Save(dir); err != nil {
 		return err
 	}
 	c := *i
@@ -216,7 +214,7 @@ func (s *Server) stopped() bool {
 func (s *Server) webRun(ctx context.Context, t *webTask) (added int, err error) {
 	i := t.info
 	if t.look {
-		err = s.webLook(ctx, i)
+		err = s.webLook(ctx, t.id, i)
 		if ctx.Err() != nil {
 			return 0, nil
 		}
@@ -235,7 +233,7 @@ func (s *Server) webRun(ctx context.Context, t *webTask) (added int, err error) 
 }
 
 // webLook finds the chapters that came out since the last time.
-func (s *Server) webLook(ctx context.Context, i *web.Info) error {
+func (s *Server) webLook(ctx context.Context, id string, i *web.Info) error {
 	if i.Walk {
 		if len(i.Wait) > 0 || len(i.Chapters) == 0 {
 			return nil
@@ -253,6 +251,9 @@ func (s *Server) webLook(ctx context.Context, i *web.Info) error {
 	}
 	if n.Walk {
 		return errors.New("the site no longer shows its full list of chapters on this page")
+	}
+	if i.Grown {
+		return s.linkWait(id, i, n)
 	}
 	wait, ok := web.After(n.Chapters, i.Links())
 	if !ok {
@@ -357,14 +358,20 @@ func (s *Server) webFetch(ctx context.Context, t *webTask) (added int, err error
 		if err != nil {
 			break
 		}
-		parts[len(i.Chapters)] = p
-		i.Chapters = append(i.Chapters, web.Chapter{Link: l, Bad: e != nil})
+		at := 0
+		if i.Walk && i.Grown { // the book may have it from a file
+			at = s.linkHas(t.id, l.Title)
+		}
+		if at == 0 {
+			parts[len(i.Chapters)] = p
+			added++
+		}
+		i.Chapters = append(i.Chapters, web.Chapter{Link: l, Bad: e != nil, At: at})
 		i.Wait = i.Wait[1:]
-		added++
 		if i.Walk && x.Next != "" && !known(i, x.Next) {
 			i.Wait = []web.Link{{URL: x.Next}}
 		}
-		if !i.New {
+		if !i.New && at == 0 {
 			i.Fresh++
 		}
 		status()
@@ -428,6 +435,12 @@ func (s *Server) webKeep(t *webTask, parts map[int]web.Part, lang string) error 
 		t.book = nil
 		return s.setWeb(t.id, i)
 	}
+	if i.Grown {
+		if len(parts) == 0 {
+			return s.setWeb(t.id, i)
+		}
+		return s.linkKeep(t, parts)
+	}
 	old, err := os.ReadFile(s.St.BookPath(t.id))
 	if err != nil {
 		return errors.New("the novel's file is no longer in the library folder")
@@ -470,6 +483,12 @@ func (s *Server) StartWeb(first time.Duration) {
 			s.webAuto()
 		}
 	}()
+}
+
+func (s *Server) webClosed() bool {
+	s.webMu.Lock()
+	defer s.webMu.Unlock()
+	return s.web.closed
 }
 
 func (s *Server) webMode() string {

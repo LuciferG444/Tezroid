@@ -30,6 +30,7 @@ func (s *Store) Replace(id string, data []byte, titles []string) error {
 		return err
 	}
 	if was := e.Chapters; was < len(titles) {
+		s.forget(id)
 		if was > 0 {
 			e.Progress.Frac = e.Progress.Frac * float64(was) / float64(len(titles))
 		}

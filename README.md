@@ -2,7 +2,7 @@
 
 A novel reader for Android. It opens EPUB and PDF books, finds the ones on your phone, gets novels from a link, fixes wrong names across a whole novel, translates chapters with AI, reads aloud, and has a place to write your own novels.
 
-**Download:** [Tezroid.apk](https://github.com/LuciferG444/Tezroid/raw/main/download/Tezroid.apk), version 1.1.0, for Android 8 or newer, on 64-bit ARM phones and tablets.
+**Download:** [Tezroid.apk](https://github.com/LuciferG444/Tezroid/raw/main/download/Tezroid.apk), version 1.2.0, for Android 8 or newer, on 64-bit ARM phones and tablets.
 
 This is the Android edition of [Tez Reader](https://github.com/LuciferG444/Tez-Reader), laid out for a phone.
 
@@ -21,6 +21,8 @@ A newer version installs over the old one and keeps your library.
 - **Scan the phone** for EPUB and PDF files, and choose which ones go in your library. Files that are already there, second copies and damaged files are marked.
 - Read by scrolling or in pages, with eight fonts and your own size, spacing and colors. Blue, green or red, from light to black.
 - Novels **from a link**, with new chapters added later.
+- **Update novel**: give an incomplete novel a newer file or a link, and the chapters it does not have are added in the right place. Your reading place, notes, name fixes and translations stay, and an update from a file can be undone.
+- **Help** that explains every feature, with a search.
 - Search, bookmarks and notes.
 - **Fix a name or word** in one novel or in all of them, and remove watermarks.
 - **Translate** with AI, smooth out a rough translation, and remove a translation again.

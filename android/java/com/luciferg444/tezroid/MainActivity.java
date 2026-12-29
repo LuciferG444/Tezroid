@@ -61,7 +61,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class MainActivity extends Activity implements Engine.Listener {
-    private static final int PICK = 1, SAVE = 2, BACKUP = 3, RESTORE = 4, PICTURE = 5, ASK = 6, FILES = 7;
+    private static final int PICK = 1, SAVE = 2, BACKUP = 3, RESTORE = 4, PICTURE = 5, ASK = 6, FILES = 7, NEWER = 8;
     static boolean visible;
     private static MainActivity self;
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -386,6 +386,8 @@ public final class MainActivity extends Activity implements Engine.Listener {
         go(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK);
     }
 
+    void pickNewer() { go(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), NEWER); }
+
     void saveExport(String name) {
         go(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/epub+zip").putExtra(Intent.EXTRA_TITLE, new File(name).getName()), SAVE);
     }
@@ -439,7 +441,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
             JSONArray a = new JSONArray(paths);
             for (int i = 0; i < a.length(); i++) l.add(Uri.fromFile(new File(a.getString(i))));
         } catch (org.json.JSONException e) { return; }
-        bring(l, true);
+        bring(l, true, "phoneOpen");
     }
 
     void restore() { go(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), RESTORE); }
@@ -455,7 +457,9 @@ public final class MainActivity extends Activity implements Engine.Listener {
             ClipData c = d.getClipData();
             if (c != null) for (int i = 0; i < c.getItemCount(); i++) l.add(c.getItemAt(i).getUri());
             else if (u != null) l.add(u);
-            bring(l, false);
+            bring(l, false, "phoneOpen");
+        } else if (u != null && code == NEWER) {
+            bring(java.util.Collections.singletonList(u), false, "phoneNewer");
         } else if (u != null && code == SAVE) {
             background("Saving…", u, new Job() { @Override public String run() throws Exception {
                 File[] f = engine.exportDir().listFiles();
@@ -532,11 +536,11 @@ public final class MainActivity extends Activity implements Engine.Listener {
             }
         }
         setIntent(new Intent());
-        if (!l.isEmpty()) bring(l, false);
+        if (!l.isEmpty()) bring(l, false, "phoneOpen");
     }
 
     /** Copies chosen files into the app, where the engine can read them. */
-    private void bring(final List<Uri> l, final boolean own) {
+    private void bring(final List<Uri> l, final boolean own, final String then) {
         final long now = System.currentTimeMillis();
         js("phoneBusy(" + JSONObject.quote(l.size() == 1 ? "Opening…" : "Adding " + l.size() + " files…") + ")");
         new Thread("bring") { @Override public void run() {
@@ -555,7 +559,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
                     bad++;
                 }
             }
-            js("phoneBusy('');phoneOpen(" + a + "," + bad + ")");
+            js("phoneBusy('');" + then + "(" + a + "," + bad + ")");
         } }.start();
     }
 

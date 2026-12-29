@@ -4,12 +4,9 @@ import (
 	"bytes"
 	"path"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"unicode"
 
 	"golang.org/x/net/html"
@@ -139,6 +136,10 @@ func (b *Book) scan(ch int) (s scanned) {
 	if err != nil {
 		return
 	}
+	return scanDoc(doc, ch)
+}
+
+func scanDoc(doc *html.Node, ch int) (s scanned) {
 	Walk(doc, func(n *html.Node) bool {
 		if n.Data == "title" && s.title == "" {
 			s.title = Squash(Text(n))
@@ -257,16 +258,7 @@ func allBold(n *html.Node) bool {
 // FindChapters works out a table of contents from the text.
 func (b *Book) FindChapters() []TOC {
 	docs := make([]scanned, len(b.Spine))
-	var wg sync.WaitGroup
-	var next atomic.Int64
-	for range runtime.NumCPU() {
-		wg.Go(func() {
-			for i := int(next.Add(1)) - 1; i < len(docs); i = int(next.Add(1)) - 1 {
-				docs[i] = b.scan(i)
-			}
-		})
-	}
-	wg.Wait()
+	each(len(docs), func(i int) { docs[i] = b.scan(i) })
 
 	nums, byTag, texts, titles := 0, map[int]int{}, map[string]int{}, map[string]int{}
 	for _, d := range docs {

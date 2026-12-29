@@ -153,13 +153,16 @@ func (b *Book) Export(dst string, edits func(ch int) map[int]Edit, m *rules.Matc
 			} else {
 				data = b.exportNCX(raw, title)
 			}
-		case name == b.OPF && (b.loose || lang != "" || len(pics) > 0 || o != nil):
+		case name == b.OPF && (b.loose || b.grown || lang != "" || len(pics) > 0 || o != nil):
 			raw, e := ReadEntry(z)
 			if e != nil {
 				return e
 			}
 			if data = raw; b.loose {
 				data = bytes.Replace(data, []byte(looseTitle), []byte(escape(b.Title)), 1)
+			}
+			if b.grown { // the new file is a book of its own
+				data = grownMark.ReplaceAll(data, nil)
 			}
 			if lang != "" || len(pics) > 0 || o != nil {
 				data = toUTF8(data)

@@ -55,6 +55,9 @@ type Book struct {
 	File                  Meta // before Refine
 	Own                   Refined
 	uid                   string
+	refs                  [][2]string // id and linear of each file in Spine
+	marked                bool        // it carries its own ID, so it may change
+	grown                 bool        // chapters were added to it here
 
 	// Original is the PDF this book was made from, until the library has a copy.
 	Original []byte
@@ -101,7 +104,8 @@ type opf struct {
 	Spine struct {
 		TOC  string `xml:"toc,attr"`
 		Refs []struct {
-			ID string `xml:"idref,attr"`
+			ID     string `xml:"idref,attr"`
+			Linear string `xml:"linear,attr"`
 		} `xml:"itemref"`
 	} `xml:"spine"`
 }
@@ -205,9 +209,10 @@ func read(r io.ReaderAt, size int64, f io.Closer) (*Book, error) {
 	b.About, b.uid = PlainText(first(o.About)), first(o.IDs)
 	for _, x := range o.IDs {
 		if id, ok := strings.CutPrefix(strings.TrimSpace(x), pdf.IDPrefix); ok && hexID.MatchString(id) {
-			b.ID = id
+			b.ID, b.marked = id, true
 		}
 	}
+	b.grown = grownMark.Match(ob)
 	for _, m := range o.Meta {
 		b.Scan = b.Scan || m.Name == "tez-scan"
 	}
@@ -258,6 +263,7 @@ func read(r io.ReaderAt, size int64, f io.Closer) (*Book, error) {
 			b.index[it.Path] = len(b.Spine)
 		}
 		b.Spine = append(b.Spine, it)
+		b.refs = append(b.refs, [2]string{r.ID, r.Linear})
 	}
 	if len(b.Spine) == 0 {
 		return nil, errors.New("this EPUB has no readable chapters")

@@ -336,3 +336,18 @@ body[data-deep=write].peek #peek{top:20px;height:10px}
 .tdot.shade{background:linear-gradient(90deg,var(--paper) 50%,var(--ink) 50%);box-shadow:0 0 0 1px var(--dim)}
 #drop button>.tick{margin-left:auto;color:var(--accent);font-weight:600}
 #lib-write{background:var(--alt);border-color:var(--alt);color:var(--alton);font-weight:600}
+.u-from{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+.u-from section{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.u-from h3{margin:0 0 4px;font-size:15px}
+.u-from .k-link{margin:8px 0 0}
+.u-from .note{margin:0 0 10px}
+.u-say{margin:4px 0 8px}
+.u-warn{margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--accent);background:var(--tint);border-radius:0 8px 8px 0}
+.u-list{max-height:min(34vh,300px);overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 4px;margin:0 0 8px}
+.u-list label{display:flex;gap:10px;align-items:baseline;padding:4px 10px;border-radius:6px;content-visibility:auto;contain-intrinsic-size:auto 28px}
+.u-list label:hover{background:var(--tint)}
+.u-list span{overflow-wrap:anywhere}
+.u-back{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.u-back p{margin:0}
+@media (max-width:640px){.u-from{grid-template-columns:1fr}}
+.g-find{width:100%;margin:0 0 8px}

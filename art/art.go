@@ -315,3 +315,21 @@ func coverPrompt(r Request) string {
 	b.WriteString("Keep it suitable for readers of all ages.")
 	return b.String()
 }
+
+// Move follows chapters that got new numbers. A picture whose chapter is gone
+// stays in the album.
+func Move(dir string, at func(int) int) error {
+	if _, err := os.Stat(filepath.Join(folder(dir), "pictures.json")); err != nil {
+		return nil
+	}
+	_, err := change(dir, func(a *Album) error {
+		for i := range a.Pictures {
+			p := &a.Pictures[i]
+			if p.Ch = at(p.Ch); p.Ch < 0 {
+				p.Ch, p.Block, p.Placed = 0, 0, false
+			}
+		}
+		return nil
+	})
+	return err
+}

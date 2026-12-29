@@ -64,7 +64,7 @@ document.addEventListener('focusin', e => { if (e.target.matches?.('#dlg input,#
 
 /* ---------- the bottom of the library ---------- */
 const addItems = () => [['Scan the phone for books', scanPhone], ['Open a file (EPUB, PDF or ZIP)', pick], ['Novel from a link', () => linkBox()], webHas(shelfList) && ['Check for new chapters', webAll], '', ['Bring my library over from the PC', backupBox]]
-const settingsItems = () => [['Theme…', () => popMenu($('#tabs').lastChild, tintItems(appearance))], ['Text and page…', () => libLook()], ['Voices…', () => libVoice()], ['AI tools…', () => aiSetup()], ['Names and words…', () => libNames()], ['New chapters…', webMode], ['Back up and restore…', backupBox], '', ['How to use Tezroid', guideBox], ['About', aboutBox]]
+const settingsItems = () => [['Theme…', () => popMenu($('#tabs').lastChild, tintItems(appearance))], ['Text and page…', () => libLook()], ['Voices…', () => libVoice()], ['AI tools…', () => aiSetup()], ['Names and words…', () => libNames()], ['New chapters…', webMode], ['Back up and restore…', backupBox], '', ['What everything does', guideBox], ['About', aboutBox]]
 function drawTabs2 () {
   const a = document.body.dataset.at; const t = (name, i, on, f) => h('button', { 'aria-current': on ? 'page' : null, onclick: f }, ic(i), name)
   $('#tabs').replaceChildren(t('Library', 'lib', a === 'library', () => { if (at() === 'library') $('#library main').scrollTo({ top: 0, behavior: 'smooth' }); else run(library)() }), t('Add', 'add', false, e => popMenu(e.currentTarget, addItems())), t('Write', 'pen', a === 'mine', () => at() === 'mine' || enterWriter()), t('Settings', 'set', false, e => popMenu(e.currentTarget, settingsItems())))

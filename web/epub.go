@@ -16,6 +16,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"tezreader/epub"
+	"tezreader/store"
 )
 
 // The prefix the app already knows for books it made itself: what follows is
@@ -33,6 +36,7 @@ func ID(link string) string {
 type Chapter struct {
 	Link
 	Bad bool `json:"bad,omitempty"`
+	At  int  `json:"at,omitempty"` // its place in a Grown book, from 1
 }
 
 type Book struct {
@@ -114,21 +118,12 @@ func Build(old []byte, b Book, parts map[int]Part) ([]byte, error) {
 			}
 		}
 	}
-	page := func(title, body string) []byte {
-		return []byte(`<?xml version="1.0" encoding="utf-8"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>` + esc(title) + `</title><link rel="stylesheet" type="text/css" href="../book.css"/></head><body>` + body + `</body></html>`)
-	}
 	var man, spine, nav strings.Builder
 	for i, c := range b.Chapters {
 		name := chapterFile(i)
 		if p, ok := parts[i]; ok {
-			body := p.HTML
-			for k, data := range p.Pictures {
-				x := imageExt[sniff(data)]
-				if x == "" {
-					continue
-				}
-				h := sha1.Sum(data)
-				file := "pictures/" + hex.EncodeToString(h[:])[:20] + x
+			body, files := p.page(c.Title)
+			for file, data := range files {
 				if !have[file] {
 					have[file] = true
 					pics = append(pics, file)
@@ -136,10 +131,8 @@ func Build(old []byte, b Book, parts map[int]Part) ([]byte, error) {
 						return nil, err
 					}
 				}
-				body = strings.ReplaceAll(body, k, `<figure><img src="../`+file+`" alt=""/></figure>`)
 			}
-			body = pictureMark.ReplaceAllString(body, "")
-			if err := put(name, page(c.Title, "<h1>"+esc(c.Title)+"</h1>\n"+body), zip.Deflate); err != nil {
+			if err := put(name, body, zip.Deflate); err != nil {
 				return nil, err
 			}
 		} else if !have[name] {
@@ -168,7 +161,7 @@ func Build(old []byte, b Book, parts map[int]Part) ([]byte, error) {
 	for _, f := range [][2]string{
 		{"META-INF/container.xml", `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`},
 		{"book.css", css},
-		{"contents.xhtml", strings.Replace(string(page("Contents", `<nav epub:type="toc"><ol>`+nav.String()+`</ol></nav>`)), "../book.css", "book.css", 1)},
+		{"contents.xhtml", strings.Replace(string(sheet("Contents", `<nav epub:type="toc"><ol>`+nav.String()+`</ol></nav>`)), "../book.css", "book.css", 1)},
 		{"book.opf", `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">` + idPrefix + b.ID + `</dc:identifier><dc:title>` + esc(b.Title) + `</dc:title>` + opt("creator", b.Author) + `<dc:language>` + esc(lang) + `</dc:language>` + opt("description", b.About) + opt("source", b.URL) + `<meta property="dcterms:modified">2000-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="contents.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="css" href="book.css" media-type="text/css"/>` + man.String() + `</manifest><spine>` + spine.String() + `</spine></package>`},
 	} {
 		if err := put(f[0], []byte(f[1]), zip.Deflate); err != nil {
@@ -177,6 +170,36 @@ func Build(old []byte, b Book, parts map[int]Part) ([]byte, error) {
 	}
 	err := zw.Close()
 	return out.Bytes(), err
+}
+
+func sheet(title, body string) []byte {
+	return []byte(`<?xml version="1.0" encoding="utf-8"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>` + esc(title) + `</title><link rel="stylesheet" type="text/css" href="../book.css"/></head><body>` + body + `</body></html>`)
+}
+
+// page writes a chapter that stands in the folder text, and its pictures.
+func (p Part) page(title string) ([]byte, map[string][]byte) {
+	body, files := p.HTML, map[string][]byte{}
+	for k, data := range p.Pictures {
+		x := imageExt[sniff(data)]
+		if x == "" {
+			continue
+		}
+		h := sha1.Sum(data)
+		file := "pictures/" + hex.EncodeToString(h[:])[:20] + x
+		files[file] = data
+		body = strings.ReplaceAll(body, k, `<figure><img src="../`+file+`" alt=""/></figure>`)
+	}
+	return sheet(title, "<h1>"+esc(title)+"</h1>\n"+pictureMark.ReplaceAllString(body, "")), files
+}
+
+// Insert makes a chapter ready to go into a book that was not built here.
+func (p Part) Insert(i int, title string) epub.Insert {
+	doc, files := p.page(title)
+	a := epub.Insert{After: -1, Title: title, Path: chapterFile(i), Doc: doc, Files: map[string]func() ([]byte, error){"book.css": func() ([]byte, error) { return []byte(css), nil }}}
+	for name, data := range files {
+		a.Files[name] = func() ([]byte, error) { return data, nil }
+	}
+	return a
 }
 
 var pictureMark = regexp.MustCompile("\x00[^\x00\x01]*[\x00\x01]\n?")
@@ -194,7 +217,13 @@ func mime(name string) string {
 
 /* ---------- what the library keeps beside the book ---------- */
 
-const infoFile = "web.json"
+// A novel that was built from a website has web.json. One that came from a file
+// and gets its new chapters from a website has link.json, because its chapters
+// must be added to the book it is, not built again.
+const (
+	infoFile = "web.json"
+	linkFile = "link.json"
+)
 
 // Info says where a novel came from and which chapters it has.
 type Info struct {
@@ -208,16 +237,37 @@ type Info struct {
 	Fresh    int       `json:"fresh,omitempty"`   // added since the novel was last opened
 	Checked  int64     `json:"checked,omitempty"` // milliseconds
 	Err      string    `json:"err,omitempty"`     // why the last check did not work
+	Grown    bool      `json:"-"`                 // it has link.json
 }
 
 func Load(dir string) (*Info, error) {
-	data, err := os.ReadFile(filepath.Join(dir, infoFile))
-	if err != nil {
-		return nil, err
-	}
 	i := &Info{}
+	data, err := os.ReadFile(filepath.Join(dir, linkFile))
+	if i.Grown = err == nil; !i.Grown {
+		if data, err = os.ReadFile(filepath.Join(dir, infoFile)); err != nil {
+			return nil, err
+		}
+	}
 	return i, json.Unmarshal(data, i)
 }
+
+// Save writes the one file that fits and removes the other.
+func (i *Info) Save(dir string) error {
+	name, other := infoFile, linkFile
+	if i.Grown {
+		name, other = other, name
+	}
+	if err := store.Save(filepath.Join(dir, name), i); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, other)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// InfoFiles are the names of the files above.
+var InfoFiles = []string{infoFile, linkFile}
 
 func (i *Info) Links() []Link {
 	out := make([]Link, len(i.Chapters))

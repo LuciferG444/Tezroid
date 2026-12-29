@@ -13,8 +13,12 @@ function h (tag, props, ...kids) {
   return e
 }
 async function api (path, body) {
-  const r = await fetch('/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  // Chapter numbers can change when a novel gets chapters in between. The server
+  // refuses requests that still use the old ones.
+  const at = book?.id && !/^(open|update|web|library)\b/.test(path) && (body?.b === book.id || path.includes('b=' + book.id)) ? { 'X-Place': book.id + ':' + (book.shift || 0) } : {}
+  const r = await fetch('/api/' + path, body === undefined ? { headers: at } : { method: 'POST', headers: { 'Content-Type': 'application/json', ...at }, body: JSON.stringify(body) })
   const v = await r.json()
+  if (r.headers.get('X-Moved')) placeLost()
   if (!r.ok) throw new Error(v.error || 'Something went wrong')
   return v
 }

@@ -18,6 +18,9 @@ final class Bridge {
 
     @JavascriptInterface public void pick() { ui(new Runnable() { @Override public void run() { a.pickBook(); } }); }
 
+    /** One file that brings a novel up to date. The page gets its path. */
+    @JavascriptInterface public void pickNewer() { ui(new Runnable() { @Override public void run() { a.pickNewer(); } }); }
+
     @JavascriptInterface public void save(final String name) { ui(new Runnable() { @Override public void run() { a.saveExport(name); } }); }
 
     @JavascriptInterface public void share(final String name) { ui(new Runnable() { @Override public void run() { a.shareExport(name); } }); }

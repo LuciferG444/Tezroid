@@ -252,3 +252,16 @@ body.typing #seltools[data-kind=write]{bottom:49px;border-radius:0;box-shadow:no
 .s-row small{display:block;color:var(--dim);font-size:13px;line-height:1.4;margin-top:2px;overflow-wrap:anywhere}
 .s-row.off b{color:var(--dim)}
 .s-all{gap:14px;padding-left:2px;margin-bottom:8px}
+
+/* new chapters for a novel */
+.u-from{gap:12px}
+.u-from section>button{width:100%}
+.u-list{max-height:none;padding:0 12px}
+.u-list label{align-items:center;gap:0;min-height:48px;padding:6px 0;border-radius:0;border-bottom:1px solid var(--line);contain-intrinsic-size:auto 48px}
+.u-list label:last-child{border:0}
+.u-list label:hover{background:none}
+#dlg details summary{min-height:44px;padding:10px 0}
+#dlg .g-find{margin:4px 0 10px}
+#dlg .guide{max-height:none}
+#dlg .u-say~.acts{position:sticky;bottom:calc(-20px - var(--ib));background:var(--paper);margin:0 -20px;padding:12px 20px}
+#dlg .u-say~.acts .main{flex:1}

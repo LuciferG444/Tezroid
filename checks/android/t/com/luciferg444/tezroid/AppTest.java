@@ -65,6 +65,7 @@ public class AppTest {
     c.newIntent(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look at https://example.org/novel/7 now")); idle(); assertTrue(told("phoneLink(\"https:\\/\\/example.org\\/novel\\/7\")"));
     a.pickBook(); ShadowActivity.IntentForResult r = shadowOf(a).getNextStartedActivityForResult(); assertEquals(Intent.ACTION_OPEN_DOCUMENT, r.intent.getAction());
     Intent d = new Intent(); d.setData(file("/home/claude/test/books/talk.epub", "no ending")); shadowOf(a).receiveResult(r.intent, Activity.RESULT_OK, d); until("second", () -> told("no ending.epub"));
+    a.pickNewer(); r = shadowOf(a).getNextStartedActivityForResult(); shadowOf(a).receiveResult(r.intent, Activity.RESULT_OK, new Intent().setData(file("/home/claude/test/books/talk.epub", "newer.epub"))); until("newer", () -> told("phoneNewer([") && told("newer.epub"));
   }
   @Test public void backupAndRestore() throws Exception {
     start(new Intent(Intent.ACTION_MAIN)); a.backup(); ShadowActivity.IntentForResult r = shadowOf(a).getNextStartedActivityForResult(); Uri u = Uri.parse("content://files/bk"); ByteArrayOutputStream out = new ByteArrayOutputStream(); shadowOf(app.getContentResolver()).registerOutputStream(u, out);
