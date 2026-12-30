@@ -23,13 +23,13 @@ const updateBox = run(async (id, was) => {
     v.list.forEach((l, i) => { if (l.state === 'new') { fresh.push(i); if (!v.doubt) pickd.add(i) } else if (l.state === 'extra') extra.push(i); else if (l.state === 'changed') changed++ })
     const add = h('button', { type: 'button', className: 'main' }); const boxes = []
     const count = () => {
-      const n = pickd.size; add.textContent = v.walk ? 'Add chapters from here on' : n ? `Add ${plural(n, 'chapter')}` : replace ? `Replace ${plural(changed, 'chapter')}` : link && !fresh.length ? 'Get later chapters from this link' : 'Add chapters'
-      add.disabled = !n && !replace && !(link && !fresh.length && v.have)
+      const n = pickd.size; add.textContent = v.walk ? 'Get the missing chapters' : n ? `Add ${plural(n, 'chapter')}` : replace ? `Replace ${plural(changed, 'chapter')}` : link && !fresh.length ? 'Get later chapters from this link' : 'Add chapters'
+      add.disabled = !v.walk && !n && !replace && !(link && !fresh.length && v.have)
     }
     const row = i => { const c = h('input', { type: 'checkbox', checked: pickd.has(i), onchange: e => { e.target.checked ? pickd.add(i) : pickd.delete(i); count() } }); boxes.push([i, c]); return h('label', {}, c, h('span', {}, v.list[i].title)) }
     const all = on => { for (const [i, c] of boxes) if (v.list[i].state === 'new') { c.checked = on; on ? pickd.add(i) : pickd.delete(i) } count() }
     const where = link ? 'on ' + v.host : 'in this file'
-    const say = v.walk ? `${v.host} does not show a full list, so the chapters are followed one by one from this one.` : fresh.length ? `${plural(fresh.length, 'new chapter')} ${where}. You have ${v.have.toLocaleString()} of its ${v.chapters.toLocaleString()} already.` : v.chapters ? `Your novel already has every chapter ${where}.` : `No chapters were found ${where}.`
+    const say = v.walk ? `${v.host} does not show a full list, so the chapters are followed one by one from this one. The ones you have already are skipped, and the others go to their place.` : fresh.length ? `${plural(fresh.length, 'new chapter')} ${where}. You have ${v.have.toLocaleString()} of its ${v.chapters.toLocaleString()} already.` : v.chapters ? `Your novel already has every chapter ${where}.` : `No chapters were found ${where}.`
     out.replaceChildren(...[h('h3', {}, v.walk ? 'From ' + v.host : v.title), h('p', { className: 'u-say' }, say), v.doubt && h('p', { className: 'u-warn' }, v.doubt), v.gap && h('p', { className: 'u-warn' }, v.gap),
       fresh.length > 0 && !v.walk && h('div', { className: 'u-list' }, fresh.map(row)),
       fresh.length > 3 && !v.walk && h('p', {}, h('button', { type: 'button', className: 'link', onclick: () => all(true) }, 'Select all'), ' ', h('button', { type: 'button', className: 'link', onclick: () => all(false) }, 'Select none')),
@@ -46,9 +46,9 @@ const updateBox = run(async (id, was) => {
     count(); out.scrollIntoView({ block: 'start' })
   }
   const undo = back.undo && h('div', { className: 'u-back' }, h('p', {}, `The last update from a file ${[back.added && 'added ' + plural(back.added, 'chapter'), back.replaced && 'replaced ' + plural(back.replaced, 'chapter')].filter(Boolean).join(' and ')}.`), h('button', { type: 'button', onclick: () => undoBox(id) }, 'Put the old version back'))
-  dialog(true, h('h2', {}, 'Update ' + nameFor(id)), h('p', {}, 'Add the chapters you do not have yet, from a newer file or from a website. Your place, notes, name fixes and translations stay.'),
+  dialog(true, h('h2', {}, 'Update ' + nameFor(id) + ' ', h('button', { type: 'button', className: 'link how', onclick: () => guideBox('Update novel') }, 'How this works')), h('p', {}, 'Add the chapters you do not have yet, from a newer file or from a website. Your place, notes, name fixes and translations stay.'),
     h('div', { className: 'u-from' }, h('section', {}, h('h3', {}, 'From a file'), h('p', { className: 'note' }, 'An EPUB, PDF or ZIP with more chapters. It can hold the whole novel or only the new part.'), file),
-      h('section', {}, h('h3', {}, 'From a link'), h('p', { className: 'note' }, w ? `This novel already gets its chapters from ${w.host}. You can check that site, or give another link.` : "The page of the novel that lists its chapters. Later ones are then added by themselves."), w && h('p', {}, h('button', { type: 'button', onclick: () => { $('#dlg').close(); webGet(id) } }, 'Check ' + w.host)),
+      h('section', {}, h('h3', {}, 'From a link'), h('p', { className: 'note' }, w ? `This novel already gets its chapters from ${w.host}. You can check that site, or give another link.` : "The page of the novel that lists its chapters, or the first chapter you need. Later ones are then added by themselves."), w && h('p', {}, h('button', { type: 'button', onclick: () => { $('#dlg').close(); webGet(id) } }, 'Check ' + w.host)),
         h('form', { className: 'k-link', onsubmit: e => { e.preventDefault(); if (url.value.trim()) ask(go, 'Looking…', () => api('update/link', { b: id, url: url.value.trim() })) } }, url, go))),
     err, out, undo, h('div', { className: 'acts' }, h('button', { type: 'button', onclick: () => $('#dlg').close() }, 'Close')))
   if (was) ask(file, 'Comparing…', () => compare(was))

@@ -276,7 +276,16 @@ func (s *Server) opened(b *epub.Book) (any, error) {
 	if b.Own.About == nil {
 		sum, _ = m.Apply(sum)
 	}
-	return map[string]any{"shift": s.shiftOf(b.ID), "web": s.webView(b.ID), "summary": sum, "ownSummary": b.Own.About != nil, "noToc": b.NoTOC && len(b.Own.TOC) == 0, "book": e, "toc": toc, "raw": b.TOC, "edited": s.St.Edited(b.ID), "marks": s.St.Marks(b.ID), "scan": b.Scan, "fixes": len(s.St.Rules(b.ID))}, nil
+	gap := ""
+	if !b.NoTOC || len(b.Own.TOC) > 0 {
+		names := make([]string, len(b.TOC))
+		for i, t := range b.TOC {
+			names[i] = t.Title
+		}
+		i := s.webInfo(b.ID) // from a link, the reader chose where it starts
+		gap = epub.Gaps(names, i == nil || i.Grown)
+	}
+	return map[string]any{"gap": gap, "shift": s.shiftOf(b.ID), "web": s.webView(b.ID), "summary": sum, "ownSummary": b.Own.About != nil, "noToc": b.NoTOC && len(b.Own.TOC) == 0, "book": e, "toc": toc, "raw": b.TOC, "edited": s.St.Edited(b.ID), "marks": s.St.Marks(b.ID), "scan": b.Scan, "fixes": len(s.St.Rules(b.ID))}, nil
 }
 
 func makeCover(b *epub.Book, dst string) {

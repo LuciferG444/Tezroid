@@ -244,6 +244,7 @@ function narMark () {
 function narFollow () {
   if (Date.now() < nar.hold || nar.ch !== ch) return // the reader is looking elsewhere
   const e = $('#page .say'); if (!e) return
+  const k = e.dataset.b == null ? part : partAt(+e.dataset.b); if (k !== part) { showPart(k); goTop(); moved() }
   const r = e.getBoundingClientRect(); const v = view.getBoundingClientRect()
   if (paged()) { if (r.left < v.left - 2 || r.left > v.right - 4) { goEl(e); moved() } } else if (r.top < v.top || r.bottom > v.bottom - 20) view.scrollTop += r.top - v.top - v.height * 0.2
 }

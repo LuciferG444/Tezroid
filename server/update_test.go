@@ -225,7 +225,7 @@ func TestUpdateFromLink(t *testing.T) {
 		link := h.URL + "/fiction/77/harbour-lights"
 		all := upTo(1, 8)
 		if walk {
-			link = h.URL + "/b/long-road/c/7"
+			link = h.URL + "/b/long-road/c/96-x"
 			all = []int{1, 2, 5, 6, 7, 8}
 		}
 		var u updAnswer
@@ -260,6 +260,50 @@ func TestUpdateFromLink(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(c.s.St.BookDir(id), "web.json")); err == nil {
 			t.Error("an older app would build this book anew")
 		}
+	}
+}
+
+// A file that starts with chapter 11, and a site that has them all.
+func TestUpdateFirstChaptersMissing(t *testing.T) {
+	site := webtest.New(33)
+	h := httptest.NewServer(site)
+	defer h.Close()
+	for link, pages := range map[string]int{
+		"/fiction/77/harbour-lights": 1 + 10 + 3,     // a list
+		"/b/long-road":               1 + 33,         // no list, and addresses that say nothing
+		"/b/long-road/c/18-x":        1 + 1 + 33,     // the first chapter
+		"/n/plain/1":                 1 + 1 + 11 + 3, // no list, but addresses count
+	} {
+		t.Run(link, func(t *testing.T) {
+			d := t.TempDir()
+			c := webServer(t, filepath.Join(d, "data"), filepath.Join(d, "lib"))
+			var o struct {
+				Book store.Entry
+				Gap  string
+			}
+			c.must("/api/open", M{"path": tale(t, "old.epub", "Long Road", upTo(11, 30)...)}, &o)
+			id := o.Book.ID
+			want(t, "gap", o.Gap, "Chapters 1 to 10 are missing")
+			c.s.copies.Wait()
+			c.s.St.PutEdits(id, 0, map[int]epub.Edit{1: {Text: "ELEVEN"}})
+			c.must("/api/progress", M{"b": id, "ch": 4, "block": 2, "frac": 0.2}, nil)
+			var u updAnswer
+			site.Hits.Store(0)
+			c.must("/api/update/link", M{"b": id, "url": h.URL + link}, &u)
+			c.must("/api/update/apply", M{"b": id, "add": u.fresh()}, nil)
+			want(t, "error", c.idle().Last.Err, "")
+			want(t, "chapters", c.numbers(id), upTo(1, 33))
+			want(t, "edit", c.s.St.Edits(id, 10)[1].Text, "ELEVEN")
+			e, _ := c.s.St.Get(id)
+			want(t, "place", e.Progress.Ch, 14)
+			c.must("/api/open", M{"id": id}, &o)
+			want(t, "no gap", o.Gap, "")
+			if n := int(site.Hits.Load()); n > pages+1 {
+				t.Errorf("%d pages, not about %d", n, pages)
+			}
+			c.must("/api/web/update", M{"b": id}, nil)
+			want(t, "nothing more", c.idle().Last.Added, 0)
+		})
 	}
 }
 

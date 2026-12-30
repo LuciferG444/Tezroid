@@ -83,7 +83,7 @@ func TestBlog(t *testing.T) {
 func TestWalk(t *testing.T) {
 	_, c, u := start(t, 12)
 	n := look(t, c, u+"/b/long-road")
-	if !n.Walk || len(n.Chapters) != 1 || n.Chapters[0].URL != u+"/b/long-road/c/1" || n.Title != "Long Road" {
+	if !n.Walk || len(n.Chapters) != 1 || n.Chapters[0].URL != u+"/b/long-road/c/18-x" || n.Title != "Long Road" {
 		t.Fatalf("%+v", n)
 	}
 	got, l := 0, n.Chapters[0]

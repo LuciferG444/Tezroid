@@ -24,7 +24,7 @@ import (
 	"golang.org/x/net/html/charset"
 )
 
-const agent = "TezReader (personal novel reader)"
+const agent = "Mozilla/5.0 (compatible; TezReader; personal novel reader)"
 
 const (
 	maxPage  = 12 << 20
@@ -34,7 +34,7 @@ const (
 // Errors that mean more than "it did not work this time".
 var (
 	ErrGone   = errors.New("this page no longer exists on the site")
-	ErrLocked = errors.New("the site keeps this chapter for members, so it cannot be fetched")
+	ErrLocked = errors.New("the next chapter is locked on the site. It is added once the site opens it for everyone")
 	ErrNoText = errors.New("no chapter text was found on this page")
 )
 
@@ -136,9 +136,13 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// get fetches one address, waiting its turn. It tries again when the site is
-// busy or the connection fails.
 func (c *Client) get(ctx context.Context, u *url.URL, from string, limit int64) (*page, error) {
+	return c.send(ctx, u, from, limit, nil)
+}
+
+// send fetches one address, waiting its turn. It tries again when the site is
+// busy or the connection fails. With a form it is a POST.
+func (c *Client) send(ctx context.Context, u *url.URL, from string, limit int64, form url.Values) (*page, error) {
 	if err := c.allowed(u); err != nil {
 		return nil, err
 	}
@@ -148,7 +152,7 @@ func (c *Client) get(ctx context.Context, u *url.URL, from string, limit int64) 
 	if !s.asked {
 		r := *u
 		r.Path, r.RawPath, r.RawQuery = "/robots.txt", "", ""
-		p, _, err := c.once(ctx, &r, "", 1<<20)
+		p, _, err := c.once(ctx, &r, "", 1<<20, nil)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -167,7 +171,7 @@ func (c *Client) get(ctx context.Context, u *url.URL, from string, limit int64) 
 		if err := sleep(ctx, time.Until(s.next)); err != nil {
 			return nil, err
 		}
-		p, wait, err := c.once(ctx, u, from, limit)
+		p, wait, err := c.once(ctx, u, from, limit, form)
 		s.next = time.Now().Add(s.gap)
 		if err == nil || wait < 0 || ctx.Err() != nil || try == 4 {
 			if ctx.Err() != nil {
@@ -187,10 +191,17 @@ func (c *Client) get(ctx context.Context, u *url.URL, from string, limit int64) 
 const never = -1
 
 // once makes one request. wait says when to try again; never means not at all.
-func (c *Client) once(ctx context.Context, u *url.URL, from string, limit int64) (p *page, wait time.Duration, err error) {
-	r, err := http.NewRequestWithContext(ctx, "GET", u.String(), nil)
+func (c *Client) once(ctx context.Context, u *url.URL, from string, limit int64, form url.Values) (p *page, wait time.Duration, err error) {
+	method, body0 := "GET", io.Reader(nil)
+	if form != nil {
+		method, body0 = "POST", strings.NewReader(form.Encode())
+	}
+	r, err := http.NewRequestWithContext(ctx, method, u.String(), body0)
 	if err != nil {
 		return nil, never, err
+	}
+	if form != nil {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	r.Header.Set("User-Agent", agent)
 	r.Header.Set("Accept", "text/html,application/xhtml+xml,image/*;q=0.9,*/*;q=0.5")
@@ -248,7 +259,37 @@ func (c *Client) once(ctx context.Context, u *url.URL, from string, limit int64)
 
 var challenge = regexp.MustCompile(`(?i)<title>\s*(just a moment|attention required|verify you are human|checking your browser|security check|are you a robot|access denied)`)
 
+// doc fetches a page. Some sites send the reader on from inside the page.
 func (c *Client) doc(ctx context.Context, u *url.URL, from string) (*html.Node, *url.URL, error) {
+	d, at, err := c.doc1(ctx, u, from)
+	if err != nil {
+		return nil, nil, err
+	}
+	if to := refresh(d, at); to != nil {
+		if d2, at2, err := c.doc1(ctx, to, at.String()); err == nil {
+			return d2, at2, nil
+		}
+	}
+	return d, at, nil
+}
+
+var refreshTo = regexp.MustCompile(`(?i)^\s*[0-3]\s*;\s*url\s*=\s*['"]?([^'"]+)`)
+
+func refresh(doc *html.Node, at *url.URL) (to *url.URL) {
+	walk(doc, func(n *html.Node) bool {
+		if n.Data == "meta" && strings.EqualFold(attr(n, "http-equiv"), "refresh") {
+			if m := refreshTo.FindStringSubmatch(attr(n, "content")); m != nil {
+				if u, err := at.Parse(strings.TrimSpace(m[1])); err == nil && u.String() != at.String() {
+					to = u
+				}
+			}
+		}
+		return to == nil
+	})
+	return
+}
+
+func (c *Client) doc1(ctx context.Context, u *url.URL, from string) (*html.Node, *url.URL, error) {
 	p, err := c.get(ctx, u, from, maxPage)
 	if err != nil {
 		return nil, nil, err
@@ -261,7 +302,13 @@ func (c *Client) doc(ctx context.Context, u *url.URL, from string) (*html.Node, 
 		return nil, nil, err
 	}
 	d, err := html.Parse(r)
-	return d, p.URL, err
+	if err != nil {
+		return nil, nil, err
+	}
+	unhide(d)
+	at := *p.URL
+	at.Fragment = ""
+	return d, &at, nil
 }
 
 // Image fetches a picture. The type is empty if it is not one.

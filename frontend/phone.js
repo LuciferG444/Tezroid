@@ -79,11 +79,12 @@ $('#seltools').addEventListener('mousedown', e => e.preventDefault()) // the wor
 /* The line at the bottom goes anywhere in the novel. */
 {
   const t = $('#track'); let to = -1
-  const find = e => { const r = t.getBoundingClientRect(); return Math.max(0, Math.min(book.chapters - 1, Math.floor((e.clientX - r.left) / r.width * book.chapters))) }
-  const tell = () => { t.querySelector('i').style.width = (to + 0.5) / book.chapters * 100 + '%'; $('#pct').textContent = `${to + 1} / ${book.chapters}  ·  ${titleOf(to)}` }
+  const many = () => toc.length > book.chapters && toc.some((x, i) => i && x.ch === toc[i - 1].ch); const all = () => many() ? toc.length : book.chapters // one file can hold several chapters
+  const find = e => { const r = t.getBoundingClientRect(); return Math.max(0, Math.min(all() - 1, Math.floor((e.clientX - r.left) / r.width * all()))) }
+  const tell = () => { t.querySelector('i').style.width = (to + 0.5) / all() * 100 + '%'; $('#pct').textContent = `${to + 1} / ${all()}  ·  ${many() ? toc[to].title : titleOf(to)}` }
   t.addEventListener('pointerdown', e => { t.setPointerCapture(e.pointerId); to = find(e); tell() })
   t.addEventListener('pointermove', e => { if (to >= 0) { to = find(e); tell() } })
-  t.addEventListener('pointerup', () => { if (to >= 0) { const n = to; to = -1; load(n) } })
+  t.addEventListener('pointerup', () => { if (to >= 0) { const n = to; to = -1; many() ? load(toc[n].ch, { frag: toc[n].frag, block: toc[n].block }) : load(n) } })
   t.addEventListener('pointercancel', () => { to = -1; moved() })
 }
 
@@ -116,7 +117,7 @@ view.addEventListener('touchend', e => {
   const s = sw; sw = null; if (!s || s.dir !== 'x' || !paged()) return
   const dx = e.changedTouches[0].clientX - s.x; const fast = Math.abs(dx) / Math.max(1, e.timeStamp - s.t) > 0.35 && Math.abs(dx) > 18
   const d = fast || Math.abs(dx) > step() * 0.22 ? (dx < 0 ? 1 : -1) : 0; const x = s.left + d * step(); $('#page').style.transform = ''
-  if (d > 0 && x >= view.scrollWidth - 4) load(ch + 1); else if (d < 0 && s.left < 4) load(ch - 1, { end: true }); else slideTo(Math.round(x / step()) * step())
+  if (d > 0 && x >= view.scrollWidth - 4) onward(); else if (d < 0 && s.left < 4) back(); else slideTo(Math.round(x / step()) * step())
 })
 view.addEventListener('touchcancel', () => { if (sw?.dir === 'x' && paged()) { $('#page').style.transform = ''; slideTo(Math.round(sw.left / step()) * step()) } sw = null })
 view.addEventListener('contextmenu', e => { if (e.target.closest('img')) e.preventDefault() })

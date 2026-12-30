@@ -46,6 +46,8 @@ func page(w http.ResponseWriter, title, body string) {
 
 var words = []string{"The Lamp", "Salt", "A Letter", "Under the Bridge", "Fog"}
 
+func road(i int) string { return fmt.Sprintf("/b/long-road/c/%d-x", i*13+5) }
+
 func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	if p == "/robots.txt" {
@@ -148,19 +150,32 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/b/long-road":
 		var b strings.Builder
 		for i := n; i > n-5 && i > 0; i-- {
-			fmt.Fprintf(&b, `<li><a href="/b/long-road/c/%d">Chapter %d</a></li>`, i, i)
+			fmt.Fprintf(&b, `<li><a href="%s">Chapter %d</a></li>`, road(i), i)
 		}
-		page(w, "Long Road", `<h1>Long Road</h1><a href="/b/long-road/c/1">READ NOW</a><ul class="latest">`+b.String()+`</ul>`)
-	case has("/b/long-road/c/%d"):
+		page(w, "Long Road", `<h1>Long Road</h1><a href="`+road(1)+`">READ NOW</a><ul class="latest">`+b.String()+`</ul>`)
+	case strings.HasPrefix(p, "/b/long-road/c/"):
+		fmt.Sscanf(p[len("/b/long-road/c/"):], "%d", &i)
+		if i = (i - 5) / 13; i < 1 || i > n || road(i) != p {
+			http.NotFound(w, r)
+			return
+		}
 		next := `<a class="next" href="/b/long-road">Next</a>`
 		if i < n {
-			next = fmt.Sprintf(`<a class="next" href="/b/long-road/c/%d">Next</a>`, i+1)
+			next = fmt.Sprintf(`<a class="next" href="%s">Next</a>`, road(i+1))
 		}
 		var b strings.Builder
 		for _, l := range Prose(i) {
 			b.WriteString("<div>" + l + "</div>")
 		}
 		page(w, "x", fmt.Sprintf(`<h1>Long Road</h1><h2>Chapter %d - %s</h2><div class="txt">%s</div>%s`, i, words[i%5], b.String(), next))
+
+	// No list at all, and addresses that count.
+	case has("/n/plain/%d"):
+		next := ""
+		if i < n {
+			next = fmt.Sprintf(`<a href="/n/plain/%d">Next</a>`, i+1)
+		}
+		page(w, "x", fmt.Sprintf(`<h2>Chapter %d</h2><div>%s</div>%s`, i, para(i), next))
 
 	// Japanese, in pages.
 	case p == "/n1234ab/":

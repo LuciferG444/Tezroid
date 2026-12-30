@@ -34,7 +34,7 @@ var (
 	chapterText = regexp.MustCompile(`(?i)^\W*((vol(ume|\.)?|book|arc|part|season)\s*[\divxlc]+\W+.{0,40}?)?(chapter|chap|ch|episode|ep|part|section|interlude|prologue|epilogue|side story|extra|afterword)\b|^\W*(\[?\d{1,5}\]?)([\s.:)\-–—]|$)|第\s*[\d零〇一二三四五六七八九十百千万两]+\s*[章回节節卷話话部]|제?\s*\d+\s*[화장]|अध्याय|глава`)
 	chapterURL  = regexp.MustCompile(`(?i)(chapter|chap|episode|/ep|/ch|/c)[-_/]?\d+`)
 	number      = regexp.MustCompile(`\d+(\.\d+)?`)
-	indexText   = regexp.MustCompile(`(?i)^\W*(table of contents|contents|toc|(chapter |fiction |novel |story )?index|all chapters|chapter list|list of chapters|(view|show|see|browse) (all|full)( chapters| list)?|full list|back to (the )?(novel|book|story|fiction)|目录|目錄|目次|章节目录|全部章节)\W*$`)
+	indexText   = regexp.MustCompile(`(?i)^\W*(table of contents|contents|toc|(chapter |fiction |novel |story )?index|all chapters|chapter list|list of chapters|(view|show|see|browse) (all|full)( chapters| list)?|full list|full.page index|threadmarks|(list of |all )?(\d+ )?chapters( \(?\d+\)?)?|back to (the )?(novel|book|story|fiction)|目录|目錄|目次|章节目录|全部章节)\W*$`)
 	firstText   = regexp.MustCompile(`(?i)^\W*((start|begin) reading|read (now|first|novel|online|from the (start|beginning))|(read )?(the )?first( chapter)?|read (the )?(chapter|ch\.?) ?1|chapter 1|ch\. ?1|开始阅读|第一章)\W*$`)
 	nextText    = regexp.MustCompile(`(?i)^[\s<«‹→>»›\[(]*(next( (chapter|part|episode|chap|ch|post|page))?|下一[章页頁话話回]|次へ|次の話|次話|다음\s?화?|अगला( अध्याय)?|следующая( глава)?)[\s>»›→\])\.:]*$`)
 	nextList    = regexp.MustCompile(`(?i)^\W*(next( page)?|older( posts)?|下一页|下一頁|次へ|次のページ)\W*$|^\s*[>›»]\s*$`)
@@ -107,6 +107,8 @@ func label(a *html.Node) string {
 
 func bare(h string) string { return strings.TrimPrefix(strings.ToLower(h), "www.") }
 
+var chapterMark = regexp.MustCompile(`^post-\d+$`)
+
 // link resolves an address on the same site.
 func link(base *url.URL, href string) *url.URL {
 	href = strings.TrimSpace(href)
@@ -114,10 +116,12 @@ func link(base *url.URL, href string) *url.URL {
 		return nil
 	}
 	u, err := base.Parse(href)
-	if err != nil || u.Scheme != "http" && u.Scheme != "https" || bare(u.Host) != bare(base.Host) {
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" || bare(u.Host) != bare(base.Host) && !sameOwner(u.Hostname(), base.Hostname()) {
 		return nil
 	}
-	u.Fragment = ""
+	if !chapterMark.MatchString(u.Fragment) { // in a thread, chapters share a page
+		u.Fragment = ""
+	}
 	return u
 }
 
@@ -153,6 +157,12 @@ func anchors(doc *html.Node, u *url.URL) (out []anchor) {
 				return
 			case "nav", "header", "footer", "aside":
 				menu = true
+			case "option": // a box to jump to a chapter
+				if v := attr(n, "value"); strings.Contains(v, "/") {
+					if x := link(b, v); x != nil {
+						out = append(out, anchor{n, x, label(n), "", menu})
+					}
+				}
 			case "a", "link":
 				rel := " " + strings.ToLower(attr(n, "rel")) + " "
 				if n.Data == "link" && !strings.Contains(rel, " next ") {
@@ -173,13 +183,21 @@ func anchors(doc *html.Node, u *url.URL) (out []anchor) {
 
 var stateClass = regexp.MustCompile(`\d|^(active|odd|even|first|last|visited|read|unread|new|free|locked|current|clearfix|row|col)$`)
 
+var postClass = regexp.MustCompile(`(^|\s)(entry-content|post-content|post-body|post_content|userstuff)(\s|$)`)
+
 // place names the list an anchor stands in, so that rows of one list agree.
 func place(a *html.Node) string {
+	for p := a.Parent; p != nil; p = p.Parent {
+		// In a post, the list can be spread over many boxes.
+		if postClass.MatchString(names(p)) && p.Data != "body" {
+			return "post"
+		}
+	}
 	var b strings.Builder
 	n := 0
 	for p := a.Parent; p != nil && n < 4; p = p.Parent {
 		switch p.Data {
-		case "ul", "ol", "table", "div", "section", "article", "main", "dl":
+		case "ul", "ol", "table", "div", "section", "article", "main", "dl", "select":
 			b.WriteString(p.Data)
 			for _, c := range strings.Fields(attr(p, "class")) {
 				if !stateClass.MatchString(strings.ToLower(c)) {
@@ -210,6 +228,28 @@ func isChapter(a anchor) bool {
 	return chapterText.MatchString(a.text) || chapterURL.MatchString(a.url.Path)
 }
 
+var lockClass = regexp.MustCompile(`(?i)(^|\s)(\S*[-_])?(locked|premium(-block)?|_password|_future|lock|coins?)(\s|$)`)
+
+// barred reports whether a list marks a chapter as locked.
+func barred(a *html.Node) (yes bool) {
+	row := a
+	for p, i := a.Parent, 0; p != nil && i < 3; p, i = p.Parent, i+1 {
+		if p.Data == "li" || p.Data == "tr" {
+			row = p
+			break
+		}
+	}
+	walk(row, func(n *html.Node) bool {
+		if n.Type == html.TextNode {
+			yes = yes || strings.Contains(n.Data, "🔒")
+		} else if n.Type == html.ElementNode && lockClass.MatchString(attr(n, "class")) && !strings.Contains(attr(n, "class"), "unlock") {
+			yes = true
+		}
+		return !yes
+	})
+	return
+}
+
 type group struct {
 	place string
 	links []Link
@@ -222,7 +262,7 @@ func chapters(doc *html.Node, page *url.URL, prefer string) group {
 	by := map[string][]anchor{}
 	var order []string
 	for _, a := range anchors(doc, page) {
-		if a.node.Data != "a" || a.url.Path == page.Path && (a.url.RawQuery == page.RawQuery || !number.MatchString(a.url.RawQuery) || a.url.Query().Has("share")) || a.text == "" && !isChapter(a) || indexText.MatchString(a.text) || nextText.MatchString(a.text) || nextList.MatchString(a.text) || firstText.MatchString(a.text) && !number.MatchString(a.text) {
+		if a.node.Data == "link" || barred(a.node) || a.url.Path == page.Path && a.url.Fragment == "" && (a.url.RawQuery == page.RawQuery || !number.MatchString(a.url.RawQuery) || a.url.Query().Has("share")) || a.text == "" && !isChapter(a) || indexText.MatchString(a.text) || nextText.MatchString(a.text) || nextList.MatchString(a.text) || firstText.MatchString(a.text) && !number.MatchString(a.text) {
 			continue
 		}
 		if a.menu && !isChapter(a) {
@@ -345,7 +385,7 @@ func morePages(doc *html.Node, page *url.URL, n int, known map[string]bool) *url
 				return a.url
 			}
 		}
-		if byNumber == nil && a.text == want && strings.Contains(a.url.String(), want) && isPager(a.node) {
+		if byNumber == nil && a.text == want && a.node.Data == "a" && isPager(a.node) {
 			byNumber = a.url
 		}
 	}
@@ -389,6 +429,33 @@ func (c *Client) gather(ctx context.Context, doc *html.Node, u *url.URL, seen fu
 		}
 		doc, u = d, at
 	}
+	if len(been) == 1 {
+		for k, next := range boxPages(doc, u) {
+			if been[next.String()] || len(all) >= maxChapters {
+				continue
+			}
+			been[next.String()] = true
+			d, at, err := c.doc(ctx, next, u.String())
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if err != nil && k == 0 {
+				continue // this first page, under another address
+			}
+			if err != nil {
+				break
+			}
+			for _, l := range chapters(d, at, g.place).links {
+				if !known[l.URL] {
+					known[l.URL] = true
+					all = append(all, l)
+				}
+			}
+			if seen != nil {
+				seen(len(all))
+			}
+		}
+	}
 	inOrder(all)
 	return all, nil
 }
@@ -402,11 +469,26 @@ func find(l []anchor, re *regexp.Regexp) *url.URL {
 	return nil
 }
 
+// parent is the page above a chapter in the site's addresses, if the chapter
+// links to it.
+func parent(as []anchor, at *url.URL) (best *url.URL) {
+	for _, a := range as {
+		p := strings.TrimSuffix(a.url.Path, "/")
+		if strings.Count(p, "/") >= 1 && strings.HasPrefix(at.Path, p+"/") && a.url.RawQuery == "" && (best == nil || len(p) > len(best.Path)) {
+			best = a.url
+		}
+	}
+	return
+}
+
 // Look reads the page of a novel. seen hears how many chapters were found.
 func (c *Client) Look(ctx context.Context, link string, seen func(int)) (*Novel, error) {
 	u, err := c.Parse(link)
 	if err != nil {
 		return nil, err
+	}
+	if n, err := c.feed(ctx, u, seen); n != nil || err != nil {
+		return n, err
 	}
 	doc, at, err := c.doc(ctx, u, "")
 	if err != nil {
@@ -419,41 +501,122 @@ func (c *Client) Look(ctx context.Context, link string, seen func(int)) (*Novel,
 	if err != nil {
 		return nil, err
 	}
+	if inChapter && next != nil && !hasLink(list, next) && !hasLink(list, at) {
+		list = nil // links to something else
+	}
 	home, homeURL := doc, at
+	better := func(l []Link) bool { return len(l) > len(list) }
+	if l := c.loaded(ctx, doc, at, seen); better(l) {
+		list, inChapter = l, false
+	}
 	// A link to a chapter, or a page that shows only the latest ones: the full
 	// list is often one click away.
-	if i := find(as, indexText); i != nil && i.String() != at.String() && (inChapter || len(list) < 60) {
+	tried := map[string]bool{at.String(): true}
+	var ways []*url.URL
+	for _, a := range as {
+		if indexText.MatchString(a.text) || a.node.Data == "a" && strings.HasPrefix(a.url.Path, strings.TrimSuffix(at.Path, "/")+"/") && regexp.MustCompile(`/(chapters|toc|threadmarks|contents)/?$`).MatchString(a.url.Path) {
+			ways = append(ways, a.url)
+		}
+	}
+	if inChapter {
+		if p := parent(as, at); p != nil {
+			ways = append(ways, p)
+		}
+	}
+	for _, i := range ways {
+		if tried[i.String()] || len(tried) > 3 || !inChapter && len(list) >= 60 {
+			continue
+		}
+		tried[i.String()] = true
 		d, a, err := c.doc(ctx, i, at.String())
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if err == nil {
-			l, err := c.gather(ctx, d, a, seen)
-			if err != nil {
-				return nil, err
+		if err != nil {
+			continue
+		}
+		l, err := c.gather(ctx, d, a, seen)
+		if err != nil {
+			return nil, err
+		}
+		if more := c.loaded(ctx, d, a, seen); len(more) > len(l) {
+			l = more
+		}
+		if inChapter && len(l) < 3 && !hasLink(l, at) {
+			continue
+		}
+		if better(l) || inChapter && len(l) > 0 {
+			list = l
+			if inChapter {
+				home, homeURL, as = d, a, anchors(d, a)
+				inChapter = false
 			}
-			if len(l) > len(list) || inChapter && len(l) > 0 {
-				list = l
-				if inChapter {
-					home, homeURL, as = d, a, anchors(d, a)
-					inChapter = false
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if !inChapter && len(list) < 3 { // one list for each volume
+		if vs := volumes(home, homeURL); len(vs) > 1 && len(vs) <= 100 {
+			var all []Link
+			for _, v := range vs {
+				d, a, err := c.doc(ctx, v, homeURL.String())
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				if err != nil {
+					all = nil // with a hole in it, the order would be wrong
+					break
+				}
+				l, err := c.gather(ctx, d, a, seen)
+				if err != nil {
+					return nil, err
+				}
+				for _, x := range l {
+					if !slices.ContainsFunc(all, func(o Link) bool { return o.URL == x.URL }) {
+						all = append(all, x)
+					}
 				}
 			}
+			if better(all) {
+				list = all
+			}
+		}
+	}
+	if !inChapter && len(list) < 3 {
+		if l := elsewhere(home, homeURL); better(l) {
+			list = l
 		}
 	}
 	n := about(home, homeURL)
 	n.URL = u.String()
-	if inChapter && len(list) < 3 || inChapter && next != nil && !hasLink(list, next) {
+	if inChapter {
 		n.Walk, n.Chapters = true, []Link{{heading(doc), at.String()}}
 		return n, nil
 	}
 	n.URL = homeURL.String()
-	// Many pages list only the newest chapters and have a button for the first.
-	if f := find(as, firstText); f != nil && !hasLink(list, f) {
-		n.Walk, n.Chapters = true, []Link{{"", f.String()}}
+	// Many pages list only some chapters, and have a button for the first.
+	first := find(as, firstText)
+	all := list
+	if first != nil && !hasLink(list, first) {
+		all = append([]Link{{"", first.String()}}, list...)
+	}
+	if full := c.fill(ctx, all, n.URL); len(full) > len(all) {
+		n.Chapters = full
+		return n, nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if len(all) > len(list) {
+		n.Walk, n.Chapters = true, all[:1]
 		return n, nil
 	}
 	if len(list) == 0 {
+		if body.size > 1500 { // the whole story stands on this page
+			n.Walk, n.Chapters = true, []Link{{heading(doc), at.String()}}
+			return n, nil
+		}
 		return nil, errors.New("no list of chapters was found on this page. Open the page that lists the chapters, or the first chapter, and copy that link")
 	}
 	n.Chapters = list
@@ -463,6 +626,19 @@ func (c *Client) Look(ctx context.Context, link string, seen func(int)) (*Novel,
 func hasLink(l []Link, u *url.URL) bool {
 	s := strings.TrimSuffix(u.String(), "/")
 	return slices.ContainsFunc(l, func(x Link) bool { return strings.TrimSuffix(x.URL, "/") == s })
+}
+
+// Earlier reports whether a chapter stands before one that is known already.
+func Earlier(list, known []Link, l Link) bool {
+	seen := false
+	for _, x := range list {
+		if x.URL == l.URL {
+			seen = true
+		} else if seen && slices.ContainsFunc(known, func(k Link) bool { return k.URL == x.URL }) {
+			return true
+		}
+	}
+	return false
 }
 
 // After returns the chapters that a list has behind the ones already known.

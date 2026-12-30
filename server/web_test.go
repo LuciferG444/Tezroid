@@ -166,7 +166,7 @@ func TestWebLockedAndWalk(t *testing.T) {
 	id := c.add(h.URL+"/novel/iron-court", 10)
 	st := c.idle()
 	o := c.open(id)
-	if o.Book.Chapters != 30 || o.TOC[0].Title != "Chapter 11" || !strings.Contains(o.Web.Err, "members") || o.Web.Wait != 5 {
+	if o.Book.Chapters != 30 || o.TOC[0].Title != "Chapter 11" || !strings.Contains(o.Web.Err, "locked") || o.Web.Wait != 5 {
 		t.Fatalf("%+v %+v %+v", o.Book, o.Web, st.Last)
 	}
 	site.Open.Store(true)

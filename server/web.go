@@ -32,7 +32,8 @@ type webTask struct {
 	book      *web.Book // set until the novel is in the library
 	look      bool      // look at the site's list first
 	fetch     bool
-	auto      bool // nobody asked, so problems are only noted on the novel's page
+	units     []epub.Unit // of the book, while chapters are followed one by one
+	auto      bool        // nobody asked, so problems are only noted on the novel's page
 }
 
 type webNow struct {
@@ -273,6 +274,7 @@ func (s *Server) webFetch(ctx context.Context, t *webTask) (added int, err error
 	i := t.info
 	i.Going, i.Paused, i.Err = true, false, ""
 	parts, since, bad := map[int]web.Part{}, time.Now(), 0
+	over := "" // where the chapters after a jump should start
 	lang := ""
 	status := func() {
 		total := len(i.Chapters) + len(i.Wait)
@@ -329,6 +331,10 @@ func (s *Server) webFetch(ctx context.Context, t *webTask) (added int, err error
 		if ctx.Err() != nil {
 			break
 		}
+		if l.URL == over && errors.Is(e, web.ErrGone) { // the site has no more than the book
+			i.Wait = nil
+			break
+		}
 		switch {
 		case e == nil:
 			bad = 0
@@ -358,9 +364,10 @@ func (s *Server) webFetch(ctx context.Context, t *webTask) (added int, err error
 		if err != nil {
 			break
 		}
-		at := 0
+		at, skip := 0, ""
+		var jump *web.Chapter
 		if i.Walk && i.Grown { // the book may have it from a file
-			at = s.linkHas(t.id, l.Title)
+			at, jump, skip = s.linkHas(t, l, x)
 		}
 		if at == 0 {
 			parts[len(i.Chapters)] = p
@@ -370,6 +377,10 @@ func (s *Server) webFetch(ctx context.Context, t *webTask) (added int, err error
 		i.Wait = i.Wait[1:]
 		if i.Walk && x.Next != "" && !known(i, x.Next) {
 			i.Wait = []web.Link{{URL: x.Next}}
+			if jump != nil && !known(i, jump.URL) { // straight to the end of those it has
+				i.Chapters = append(i.Chapters, *jump)
+				i.Wait, over = []web.Link{{URL: skip}}, skip
+			}
 		}
 		if !i.New && at == 0 {
 			i.Fresh++
@@ -439,6 +450,7 @@ func (s *Server) webKeep(t *webTask, parts map[int]web.Part, lang string) error 
 		if len(parts) == 0 {
 			return s.setWeb(t.id, i)
 		}
+		t.units = nil
 		return s.linkKeep(t, parts)
 	}
 	old, err := os.ReadFile(s.St.BookPath(t.id))

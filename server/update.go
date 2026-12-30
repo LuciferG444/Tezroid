@@ -108,6 +108,8 @@ func (u *updSeen) view(mine string, title, author string) updView {
 	switch {
 	case known == 0 && !epub.SameTitle(mine, title):
 		v.Doubt = fmt.Sprintf("This looks like another novel. It is called “%s” and none of its chapters match yours.", title)
+	case known+u.c.Number == 0 && v.Chapters > 0:
+		v.Doubt = "None of these chapters could be matched with yours by name or number. Choose only the ones that you do not have."
 	case known == 0 && u.c.Number > 0 && u.other != nil:
 		v.Doubt = "Only the chapter numbers match, not the text. It may be another novel, or another translation of this one."
 	}
@@ -195,9 +197,6 @@ func (s *Server) updateLink(ctx context.Context, id, link string) (any, error) {
 			}
 		}
 	}
-	if n.Walk && u.c.List[0].State == epub.StateHave {
-		return nil, errors.New("this site shows no full list of chapters, and yours already has the one the link leads to. Paste the link of the first chapter you do not have")
-	}
 	v := u.view(s.nameOf(old), n.Title, n.Author)
 	if n.Walk { // the title of a chapter page says little about the novel
 		v.Doubt = ""
@@ -250,7 +249,7 @@ func (s *Server) updateApply(v struct {
 		if k < 0 || k >= len(u.show) {
 			return nil, errors.New("that chapter does not exist")
 		}
-		if f := u.c.List[u.show[k]]; f.State == epub.StateNew || f.State == epub.StateExtra {
+		if f := u.c.List[u.show[k]]; u.novel != nil && u.novel.Walk || f.State == epub.StateNew || f.State == epub.StateExtra {
 			want[u.show[k]] = true
 		}
 	}
@@ -488,7 +487,22 @@ func (s *Server) updateUndo(v ref) (any, error) {
 
 func (s *Server) linkApply(u *updSeen, want map[int]bool) (any, error) {
 	e, _ := s.St.Get(u.id)
-	i := &web.Info{URL: u.novel.URL, Walk: u.novel.Walk, Grown: true}
+	i := &web.Info{URL: u.novel.URL, Walk: u.novel.Walk, Grown: true, Near: map[string][2]string{}}
+	next := "" // the next one that the book has
+	for k := len(u.c.List) - 1; k >= 0; k-- {
+		f, l := u.c.List[k], u.novel.Chapters[k]
+		if f.Old >= 0 {
+			next = l.URL
+		} else if want[k] && !f.HasNum {
+			before := ""
+			for j := k - 1; j >= 0 && before == ""; j-- {
+				if want[j] || u.c.List[j].Old >= 0 {
+					before = u.novel.Chapters[j].URL
+				}
+			}
+			i.Near[l.URL] = [2]string{before, next}
+		}
+	}
 	for k, f := range u.c.List {
 		l := u.novel.Chapters[k]
 		switch {
@@ -502,11 +516,13 @@ func (s *Server) linkApply(u *updSeen, want map[int]bool) (any, error) {
 		return nil, errors.New("choose at least one chapter")
 	}
 	if was := s.webInfo(u.id); was != nil && !was.Grown && strings.TrimSuffix(was.URL, "/") == strings.TrimSuffix(i.URL, "/") {
-		i = was // the same site it was built from: nothing new to set up
-		i.Wait = nil
-		for k, l := range u.novel.Chapters {
-			if want[k] {
-				i.Wait = append(i.Wait, l)
+		if !slices.ContainsFunc(i.Wait, func(l web.Link) bool { return web.Earlier(u.novel.Chapters, was.Links(), l) }) {
+			i = was // the same site it was built from: nothing new to set up
+			i.Wait = nil
+			for k, l := range u.novel.Chapters {
+				if want[k] {
+					i.Wait = append(i.Wait, l)
+				}
 			}
 		}
 	}
@@ -542,14 +558,39 @@ func (s *Server) linkWait(id string, i *web.Info, n *web.Novel) error {
 	return nil
 }
 
-// linkHas is the place of the chapter with this number, from 1, or 0.
-func (s *Server) linkHas(id, title string) int {
-	old, err := s.whole(id)
-	if err != nil {
-		return 0
+// linkHas finds a chapter that was fetched in the book: its place from 1, or 0.
+// skip is the address where the first chapter after those the book has should
+// be, and to its last one, when the site's addresses count up.
+func (s *Server) linkHas(t *webTask, l web.Link, x *web.Text) (at int, to *web.Chapter, skip string) {
+	if t.units == nil {
+		old, err := s.whole(t.id)
+		if err != nil {
+			return
+		}
+		t.units = old.Chapters()
+		old.Close()
 	}
-	_, same, _ := epub.Where(old.Chapters(), title)
-	return same + 1
+	u := epub.TextUnit(l.Title, strings.Split(epub.PlainText(x.HTML), "\n"))
+	f := epub.Compare(t.units, []epub.Unit{u}).List[0]
+	if f.Old < 0 {
+		return
+	}
+	at = f.Old + 1
+	if !u.HasNum || epub.Repeats(t.units) {
+		return
+	}
+	last, ch := int(u.Num), 0
+	for _, o := range t.units {
+		if o.HasNum && o.Num == float64(last+1) {
+			last, ch = last+1, o.Ch
+		}
+	}
+	if last-int(u.Num) >= 3 {
+		if skip = web.Count(l, x.Next, last+1); skip != "" {
+			to = &web.Chapter{Link: web.Link{Title: fmt.Sprintf("Chapter %d", last), URL: web.Count(l, x.Next, last)}, At: ch + 1}
+		}
+	}
+	return
 }
 
 // linkKeep adds chapters that were fetched to a book that was not built here.
@@ -577,14 +618,7 @@ func (s *Server) linkKeep(t *webTask, parts map[int]web.Part) error {
 		if to, _, ok := epub.Where(units, c.Title); ok {
 			a.After = to
 		} else {
-			a.After = len(old.Spine) - 1
-			if k > 0 {
-				if at, fresh := after[k-1]; fresh {
-					a.After = at
-				} else if at := i.Chapters[k-1].At; at > 0 {
-					a.After = at - 1
-				}
-			}
+			a.After = s.beside(i, k, after, units, len(old.Spine)-1)
 		}
 		after[k] = a.After
 		add, which = append(add, a), append(which, k)
@@ -609,6 +643,36 @@ func (s *Server) linkKeep(t *webTask, parts map[int]web.Part) error {
 		i.Chapters[k].At = g.Added[n] + 1
 	}
 	return s.setWeb(t.id, i)
+}
+
+// beside finds the place of chapter k, whose title has no number, from the
+// chapters around it.
+func (s *Server) beside(i *web.Info, k int, after map[int]int, units []epub.Unit, end int) int {
+	find := func(link string) int {
+		return slices.IndexFunc(i.Chapters, func(c web.Chapter) bool { return link != "" && c.URL == link })
+	}
+	before, next := k-1, -1
+	if n, ok := i.Near[i.Chapters[k].URL]; ok {
+		before, next = find(n[0]), find(n[1])
+	} else if i.Walk {
+		next = k + 1
+	}
+	if before >= 0 {
+		if at, fresh := after[before]; fresh {
+			return at
+		} else if at := i.Chapters[before].At; at > 0 {
+			return at - 1
+		}
+	}
+	for ; next >= 0 && next < len(i.Chapters); next++ {
+		if at := i.Chapters[next].At; at > 0 {
+			return at - 2
+		}
+		if to, _, ok := epub.Where(units, i.Chapters[next].Title); ok {
+			return to
+		}
+	}
+	return end
 }
 
 func (s *Server) updateRoutes() {

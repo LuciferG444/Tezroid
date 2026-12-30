@@ -170,7 +170,8 @@ async function load (i, to = {}) {
   page.innerHTML = c.html
   if (c.src) { shownSrc = c.src; drawOrig() }
   if (paged()) page.style.transform = ''
-  if (i < book.chapters - 1 && ui.mode === 'scroll') page.append(h('div', { className: 'endnav' }, h('button', { className: 'main', onclick: () => load(i + 1) }, 'Next chapter')))
+  if (ui.mode === 'scroll') page.append(h('div', { className: 'endnav' }, h('button', { className: 'main', onclick: () => onward() }, 'Next chapter')))
+  parts = partsOf(i); part = to.end ? parts.length - 1 : partAt(to.block || +document.getElementById('x-' + to.frag)?.closest('[data-b]')?.dataset.b || 0)
   drawMarks(); drawPics(); layout()
   if (to.end) goEnd()
   else if (to.frag) { const t = document.getElementById('x-' + to.frag); t ? goEl(t) : goTop() } else if (to.block) goBlock(to.block, to.mark)
@@ -179,6 +180,33 @@ async function load (i, to = {}) {
   $('#view').focus({ preventScroll: true })
   setTimeout(() => { if (my === token && book) { fetchCh(i + 1)?.catch(() => {}); fetchCh(i - 1)?.catch(() => {}) } }, 60)
 }
+/* A file can hold several chapters. Only one of them is shown at a time, so that
+   each starts on a page of its own. parts holds the first paragraph of each. */
+let parts = [0]; let part = 0
+function partsOf (i) {
+  const l = [...new Set(toc.filter(t => t.ch === i).map(t => t.block || 0))].sort((a, b) => a - b).filter(b => $(`#page [data-b="${b}"]`))
+  if (l[0] > 0 && l[0] <= 4) l[0] = 0 // only a line or two above the first chapter, such as the title of the book
+  return l[0] === 0 ? l : [0, ...l]
+}
+const partAt = n => Math.max(0, parts.findLastIndex(b => b <= n))
+function drawPart () {
+  const page = $('#page'); const from = parts[part] || 0; const to = parts[part + 1] ?? Infinity; let b = 0
+  if (parts.length > 1) {
+    const see = e => {
+      let on = false
+      if (e.dataset.b != null) b = +e.dataset.b
+      if (e.dataset.b == null && e.querySelector('[data-b]')) for (const c of e.children) on = see(c) || on
+      else on = b >= from && b < to
+      e.classList.toggle('apart', !on); return on
+    }
+    for (const e of page.children) if (!/\b(endnav|chnote)\b/.test(e.className)) see(e)
+  }
+  page.querySelector('.chnote')?.classList.toggle('apart', part > 0)
+  page.querySelector('.endnav')?.classList.toggle('apart', ch >= book.chapters - 1 && part >= parts.length - 1)
+}
+function showPart (k) { if (k === part || k < 0 || k >= parts.length) return; hideSel(); part = k; drawPart(); layout() }
+function onward () { if (part < parts.length - 1) { showPart(part + 1); goTop(); moved() } else load(ch + 1) }
+function back () { if (part > 0) { showPart(part - 1); goEnd(); moved() } else load(ch - 1, { end: true }) }
 const reload = async () => { const p = place(); await load(ch, { block: p.block }) }
 function changed (chapters) { nar.stale = nar.on; if (chapters) for (const c of chapters) cache.delete(String(c)); else cache.clear() }
 
@@ -192,11 +220,12 @@ function layout () {
   const w = $('#stage').getBoundingClientRect().width; if (w) view.style.width = Math.floor(w) + 'px'
   const r = document.documentElement.style; r.setProperty('--gap', (paged() ? ui.side * 2 : 0) + 'px'); r.setProperty('--cols', ui.cols === 2 && w >= 600 ? 2 : 1)
 }
-const blocks = () => $('#page').querySelectorAll('[data-b]:not([hidden])')
+const blocks = () => $('#page').querySelectorAll('[data-b]:not([hidden]):not(.apart)')
 // The margin after the last page does not count when a browser measures how far
 // it can move, so a small mark stands at the end of it.
 function tail () {
-  const e = paged() && $('#page').lastElementChild; if (!e) return
+  let e = paged() && $('#page').lastElementChild; while (e && !e.getClientRects().length) e = e.previousElementSibling
+  if (!e) return
   const n = Math.max(1, Math.ceil((e.getBoundingClientRect().right - view.getBoundingClientRect().left + view.scrollLeft - 2) / step())); const l = n * step() - 1 + 'px'; const t = $('#tail'); if (t.style.left !== l) t.style.left = l
 }
 function place () {
@@ -210,7 +239,9 @@ function place () {
   // the first one that begins on this page stands for it.
   if (paged() && l[a + 1] && l[a].getClientRects()[0]?.left < v.left - 4) { const r = l[a + 1].getClientRects()[0]; if (r && r.left < v.right - 4) a++ }
   const max = paged() ? view.scrollWidth - view.clientWidth : view.scrollHeight - view.clientHeight
-  return { block: +l[a].dataset.b, frac: max > 4 ? Math.min(1, (paged() ? view.scrollLeft : view.scrollTop) / max) : 1 }
+  let frac = max > 4 ? Math.min(1, (paged() ? view.scrollLeft : view.scrollTop) / max) : 1
+  if (parts.length > 1) { const all = $('#page').querySelectorAll('[data-b]').length; frac = Math.min(1, ((parts[part] || 0) + frac * ((parts[part + 1] ?? all) - (parts[part] || 0))) / Math.max(1, all)) }
+  return { block: +l[a].dataset.b, frac }
 }
 function goEl (e) {
   slideStop()
@@ -218,6 +249,7 @@ function goEl (e) {
 }
 function goBlock (n, mark) {
   const e = $(`#page [data-b="${n}"]`); if (!e) return goTop()
+  showPart(partAt(n)); if (n === parts[part] && !mark) return goTop()
   goEl(e)
   if (!paged() && n > 0) view.scrollTop -= mark ? 120 : 12
   if (mark) { e.classList.add('hit'); setTimeout(() => e.classList.remove('hit'), 2500) }
@@ -228,9 +260,9 @@ function turn (d) {
   nar.hold = Date.now() + 8000
   if (paged()) {
     tail(); const at = slideAt(); const x = at + d * step()
-    if (d > 0 && x >= view.scrollWidth - 4) load(ch + 1); else if (d < 0 && at < 4) load(ch - 1, { end: true }); else slideTo(Math.round(x / step()) * step())
-  } else if (d > 0 && view.scrollTop + view.clientHeight >= view.scrollHeight - 4) load(ch + 1)
-  else if (d < 0 && view.scrollTop < 4) load(ch - 1, { end: true })
+    if (d > 0 && x >= view.scrollWidth - 4) onward(); else if (d < 0 && at < 4) back(); else slideTo(Math.round(x / step()) * step())
+  } else if (d > 0 && view.scrollTop + view.clientHeight >= view.scrollHeight - 4) onward()
+  else if (d < 0 && view.scrollTop < 4) back()
   else view.scrollTop += d * (view.clientHeight - 60)
 }
 let pend = null; let shownToc = null
@@ -240,22 +272,23 @@ function moved () {
   if (!book || paged() && laidOut !== stageSize()) return // the screen was turned, and the page is not laid out for it yet
   const p = place(); const f = (ch + p.frac) / book.chapters
   $('#track i').style.width = f * 100 + '%'
-  $('#pct').textContent = $('#s-pct').textContent = `${ch + 1} / ${book.chapters}  ·  ${(f * 100).toFixed(1)}%`
+  const many = parts.length > 1 && toc.length > book.chapters
+  $('#pct').textContent = $('#s-pct').textContent = `${many ? tocAt(ch, p.block) + 1 || 1 : ch + 1} / ${many ? toc.length : book.chapters}  ·  ${(f * 100).toFixed(1)}%`
   pend = { b: book.id, ch, block: p.block, frac: f, shift: book.shift }; saveP()
   $('#b-mark').setAttribute('aria-pressed', !!here())
   const t = current(); if (t !== shownToc) { shownToc = t; header(); markToc() }
 }
 let raf; view.addEventListener('scroll', () => { if (getSelection().isCollapsed) hideSel(); cancelAnimationFrame(raf); raf = requestAnimationFrame(moved) }, { passive: true })
 // Turning the phone back and forth keeps the same words until the reader moves on.
-let held = null
-let rs; new ResizeObserver(() => { if (!book) return; const at = [ch, view.scrollLeft] + ''; const b = held?.at === at ? held.b : pend?.block ?? place().block; cancelAnimationFrame(rs); rs = requestAnimationFrame(() => { layout(); if (paged()) { goBlock(b); held = { at: [ch, view.scrollLeft] + '', b } } }) }).observe($('#stage'))
+let held = null; const spot = () => [ch, part, view.scrollLeft] + ''
+let rs; new ResizeObserver(() => { if (!book) return; const b = held?.at === spot() ? held.b : pend?.block ?? place().block; const was = loadedAt; cancelAnimationFrame(rs); rs = requestAnimationFrame(() => { layout(); if (paged()) { const n = was === loadedAt ? b : pend?.block ?? place().block; goBlock(n); held = { at: spot(), b: n } } }) }).observe($('#stage'))
 // Several chapters can stand in one file, so the paragraph counts as well.
 function tocAt (c, b) { let r = -1; for (let i = 0; i < toc.length; i++) { if (toc[i].ch < c || toc[i].ch === c && (toc[i].block || 0) <= b) r = i; else if (toc[i].ch > c) break } return r }
 function current () { return toc[tocAt(ch, pend?.block ?? place().block)] }
 // step to the next or previous chapter, which may be in the same file.
 function chapterBy (d) {
   const i = tocAt(ch, place().block); const t = toc[i + d]
-  if (t && t.ch === ch && (t.block || i >= 0 && toc[i].block)) goBlock(t.block || 0); else if (d < 0 && toc[i]?.block) goTop(); else load(ch + d)
+  if (t && t.ch === ch && (t.block || i >= 0 && toc[i].block)) { goBlock(t.block || 0); moved() } else if (d < 0 && toc[i]?.block) { goBlock(0); moved() } else load(ch + d)
 }
 function header () { if (!book) return; const t = current(); $('#where').replaceChildren(h('b', {}, book.title), h('span', {}, t ? t.title : '')); $('#s-ch').textContent = t ? t.title : book.title; if (nar.on) narTell(); const i = tocAt(ch, pend?.block ?? 0); $('#prev').disabled = ch === 0 && i < 1; $('#next').disabled = ch >= book.chapters - 1 && (i < 0 || !toc[i + 1]) }
 
@@ -265,7 +298,7 @@ function drawToc () {
   const twice = new Set(toc.filter((t, i) => i && toc[i - 1].ch === t.ch).map(t => t.ch)) // files with several chapters
   const fill = q => {
     q = q.toLowerCase()
-    list.replaceChildren(...toc.filter(t => !q || t.title.toLowerCase().includes(q)).map(t => { const r = h('button', { className: 'row' + (edited.has(t.ch) && !twice.has(t.ch) ? ' ed' : ''), title: t.title, onclick: () => { toggleToc(); setChrome(false); t.ch === ch && t.block ? goBlock(t.block) : load(t.ch, { frag: t.frag, block: t.block }) } }, t.title); r.style.paddingLeft = 14 + t.level * 14 + 'px'; r.dataset.c = t.ch + ':' + (t.block || 0); return r }))
+    list.replaceChildren(...toc.filter(t => !q || t.title.toLowerCase().includes(q)).map(t => { const r = h('button', { className: 'row' + (edited.has(t.ch) && !twice.has(t.ch) ? ' ed' : ''), title: t.title, onclick: () => { toggleToc(); setChrome(false); t.ch === ch && t.block ? (goBlock(t.block), moved()) : load(t.ch, { frag: t.frag, block: t.block }) } }, t.title); r.style.paddingLeft = 14 + t.level * 14 + 'px'; r.dataset.c = t.ch + ':' + (t.block || 0); return r }))
     markToc()
   }
   box.replaceChildren(h('input', { type: 'text', placeholder: 'Find a chapter', value: old, oninput: e => fill(e.target.value) }), list)

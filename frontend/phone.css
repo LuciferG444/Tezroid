@@ -265,3 +265,8 @@ body.typing #seltools[data-kind=write]{bottom:49px;border-radius:0;box-shadow:no
 #dlg .guide{max-height:none}
 #dlg .u-say~.acts{position:sticky;bottom:calc(-20px - var(--ib));background:var(--paper);margin:0 -20px;padding:12px 20px}
 #dlg .u-say~.acts .main{flex:1}
+#dlg .guide{overflow:visible}
+.guide h3{scroll-margin-top:12px}
+.guide img{width:min(100%,270px)}
+.guide ol{padding-left:20px}.guide li{margin:7px 0}
+h2 .how{white-space:nowrap}

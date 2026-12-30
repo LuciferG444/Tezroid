@@ -20,7 +20,7 @@ function setArt (a) { art = a; const p = place().block; drawPics(); layout(); go
 function drawPics () {
   drawOrig()
   for (const e of document.querySelectorAll('#page figure.pic')) e.remove()
-  if (orig) return
+  if (orig) return drawPart()
   for (const p of art.pictures) { // newest first, so the oldest ends up on top
     if (!p.kept || !p.placed || p.ch !== ch) continue
     let e = $(`#page [data-b="${p.block}"]`) || [...blocks()].pop(); if (!e) continue
@@ -28,6 +28,7 @@ function drawPics () {
     const f = h('figure', { className: 'pic' }, h('img', { src: picURL(p), alt: p.caption, width: p.w, height: p.h, tabIndex: 0, onkeydown: k => { if (k.key === 'Enter') picBox(p.id) } }), p.caption && h('figcaption', {}, p.caption)); f.dataset.pic = p.id
     e.after(f)
   }
+  drawPart()
 }
 
 /* ---------- making one ---------- */

@@ -304,6 +304,9 @@ func spots(l []Unit, vols bool) []spot {
 	return out
 }
 
+// Repeats reports whether chapter numbers start again in each volume.
+func Repeats(l []Unit) bool { return repeats(l) }
+
 func repeats(l []Unit) bool {
 	seen, n, twice := map[float64]string{}, 0, 0
 	for _, u := range l {
@@ -439,9 +442,19 @@ func Compare(old, other []Unit) (c Compared) {
 		end = max(end, u.Ch)
 	}
 	prev, moved := -1, false
+	open := -1 // the first one of a row that has nothing before it to go by
+	settle := func(i, after int) {
+		for ; open >= 0 && open < i; open++ {
+			if f := &c.List[open]; f.State != StateHave {
+				f.After = after
+			}
+		}
+		open = -1
+	}
 	for i := range c.List {
 		f := &c.List[i]
 		if f.Old >= 0 {
+			settle(i, f.Old-1)
 			prev, moved = f.Old, true
 			continue
 		}
@@ -462,15 +475,20 @@ func Compare(old, other []Unit) (c Compared) {
 					break
 				}
 			}
+			settle(i, f.After)
+		case open >= 0:
+			continue
 		case moved || prev >= 0:
 			f.After = prev
 		case f.State == StateExtra:
 			f.After = -1
 		default:
-			f.After = end
+			f.After, open = end, i
+			continue
 		}
 		prev = f.After
 	}
+	settle(len(c.List), end)
 	// Is something missing between the end of the book and the first new one?
 	last, next, have := spot{}, spot{}, false
 	for i, u := range old {
@@ -487,6 +505,91 @@ func Compare(old, other []Unit) (c Compared) {
 		c.FarFrom, c.Last, c.Next = true, last.num, next.num
 	}
 	return c
+}
+
+// Gaps says which chapters a novel lacks, going by the numbers in its titles,
+// such as "Chapters 1 to 10 are missing", or "" when nothing seems to be.
+// early leaves out the ones before the first.
+func Gaps(titles []string, early bool) string {
+	l := TitleUnits(titles)
+	if repeats(l) {
+		return ""
+	}
+	have, n := map[int]bool{}, 0
+	first, last := 1<<30, 0
+	for _, u := range l {
+		if !u.HasNum || u.Num < 1 {
+			continue
+		}
+		k := int(u.Num)
+		if u.Vol > 0 && u.Num < 3 && n > 3 { // counts from one again
+			return ""
+		}
+		n++
+		have[k] = true
+		if m := spanNum.FindStringSubmatch(u.Title); m != nil { // "Chapter 5-7"
+			if to, _ := strconv.Atoi(m[1]); to > k && to < k+20 {
+				for ; k <= to; k++ {
+					have[k] = true
+				}
+				k = to
+			}
+		}
+		first, last = min(first, int(u.Num)), max(last, k)
+	}
+	if n < 3 || n*2 < len(l) || last > 20000 {
+		return ""
+	}
+	var runs [][2]int
+	if first > 1 && early {
+		runs = append(runs, [2]int{1, first - 1})
+	}
+	for k := first; k < last; k++ {
+		if have[k] {
+			continue
+		}
+		to := k
+		for !have[to+1] {
+			to++
+		}
+		if to > k { // a single number is often just skipped by the writer
+			runs = append(runs, [2]int{k, to})
+		}
+		k = to
+	}
+	if len(runs) == 0 || len(runs)*3 > n {
+		return ""
+	}
+	var o []string
+	more := 0
+	for i, r := range runs {
+		if i > 2 {
+			more += r[1] - r[0] + 1
+		} else if r[0] == r[1] {
+			o = append(o, strconv.Itoa(r[0]))
+		} else {
+			o = append(o, strconv.Itoa(r[0])+" to "+strconv.Itoa(r[1]))
+		}
+	}
+	s := o[0]
+	switch {
+	case more > 0:
+		s = strings.Join(o, ", ") + " and " + strconv.Itoa(more) + " more"
+	case len(o) > 1:
+		s = strings.Join(o[:len(o)-1], ", ") + " and " + o[len(o)-1]
+	case runs[0][0] == runs[0][1]:
+		return "Chapter " + s + " is missing"
+	}
+	return "Chapters " + s + " are missing"
+}
+
+var spanNum = regexp.MustCompile(`[0-9]\s*[-–~&]\s*([0-9]+)`)
+
+// TextUnit is one chapter of which the title and the paragraphs are known.
+func TextUnit(title string, paragraphs []string) Unit {
+	u := TitleUnits([]string{title})[0]
+	u.fingerprint(paragraphs)
+	return u
 }
 
 // SameTitle reports whether two names of novels share an important word.

@@ -238,6 +238,10 @@ type Info struct {
 	Checked  int64     `json:"checked,omitempty"` // milliseconds
 	Err      string    `json:"err,omitempty"`     // why the last check did not work
 	Grown    bool      `json:"-"`                 // it has link.json
+
+	// Near holds, for a chapter to come whose title has no number, the chapter
+	// before it on the site and the next one that is in the book.
+	Near map[string][2]string `json:"near,omitempty"`
 }
 
 func Load(dir string) (*Info, error) {

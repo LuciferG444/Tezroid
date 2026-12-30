@@ -347,12 +347,27 @@ func (c *Client) Chapter(ctx context.Context, l Link, from string) (*Text, error
 		return n.Type == html.DocumentNode
 	})
 	h := heading(doc)
+	if generic := strings.ToLower(t.Title); strings.HasPrefix(generic, "chapter ") && strings.HasPrefix(strings.ToLower(h), generic) && len(h) > len(generic) && len(h) < 160 && !strings.ContainsAny(h[len(generic):len(generic)+1], "0123456789.") {
+		t.Title = h // the list gave only the number
+	}
 	if t.Title == "" || strings.HasSuffix(t.Title, "…") || strings.HasSuffix(t.Title, "...") {
 		t.Title = h
 	}
 	f := extract(doc, at)
+	if postMark.MatchString(u.Fragment) {
+		f.node = post(doc, u.Fragment)
+		if f.node == nil {
+			return nil, ErrGone
+		}
+		f.size = len([]rune(text(f.node, nil)))
+	}
 	if f.size < 600 && lockText.MatchString(f.all) {
 		return nil, ErrLocked
+	}
+	if f.size < 300 {
+		if d := stored(doc); d != nil {
+			f.node = d
+		}
 	}
 	if f.node == nil {
 		return nil, ErrNoText
@@ -376,6 +391,9 @@ func (c *Client) Chapter(ctx context.Context, l Link, from string) (*Text, error
 	}
 	add(s, pics)
 	next := nextOf(doc, at)
+	if postMark.MatchString(u.Fragment) {
+		next = nil // that would be the next page of the thread
+	}
 	// A long chapter can be spread over several pages.
 	for part, here := 2, at; next != nil && part <= 30 && isPart(at, next, part); part++ {
 		d, a, err := c.doc(ctx, next, here.String())

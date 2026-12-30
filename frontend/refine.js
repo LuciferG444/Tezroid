@@ -89,7 +89,7 @@ const refineBox = run(async id => {
       o = await api('refine', q); r.dirty = false; $('#dlg').close(); await novelChanged(id, o); toast('Saved. The original file is unchanged. Export writes this into a new EPUB.')
     } catch (x) { err.textContent = x.message; err.hidden = false; e.target.disabled = false }
   }
-  const d = dialog(true, h('h2', {}, 'Refine this novel'), seg([['toc', 'Chapters'], ['cover', 'Title and cover'], ['about', 'Summary']], r.tab, t => { r.tab = t; draw() }), body, err, h('div', { className: 'acts r-end' }, h('button', { className: 'main', onclick: save }, 'Save'), h('button', { onclick: () => d.close() }, 'Cancel')))
+  const d = dialog(true, h('h2', {}, 'Refine this novel ', h('button', { type: 'button', className: 'link how', onclick: () => guideBox('Refine') }, 'How this works')), seg([['toc', 'Chapters'], ['cover', 'Title and cover'], ['about', 'Summary']], r.tab, t => { r.tab = t; draw() }), body, err, h('div', { className: 'acts r-end' }, h('button', { className: 'main', onclick: save }, 'Save'), h('button', { onclick: () => d.close() }, 'Cancel')))
   d.classList.add('big'); draw()
   // The first Esc warns, so that a long list of corrections is not lost.
   const paste = run(async e => { const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/')); if (f && r.tab === 'cover') { e.preventDefault(); r.cover = { data: await readFile(f) }; touch(); draw() } })
