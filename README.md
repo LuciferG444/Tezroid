@@ -2,7 +2,7 @@
 
 Tezroid is a free, open-source EPUB reader for Android, made for novels. It opens EPUB and PDF books, finds the ones on your phone, gets novels from a link, fixes wrong names across a whole novel, translates chapters with AI, reads aloud, and has a place to write your own novels.
 
-**Download:** [Tezroid.apk](https://github.com/LuciferG444/Tezroid/raw/main/download/Tezroid.apk), version 1.4.0, for Android 8 or newer, on 64-bit ARM phones and tablets.
+**Download:** [Tezroid.apk](https://github.com/LuciferG444/Tezroid/raw/main/download/Tezroid.apk), version 1.4.1, for Android 8 or newer, on 64-bit ARM phones and tablets.
 
 This is the Android edition of [Tez Reader](https://github.com/LuciferG444/Tez-Reader), laid out for a phone.
 

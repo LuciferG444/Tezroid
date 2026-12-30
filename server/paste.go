@@ -30,6 +30,7 @@ type pasteView struct {
 	Next     int        `json:"next"` // the number after the last one
 	List     []pasteRow `json:"list"`
 	At       int        `json:"at"` // the chapter that was added, or -1
+	Shift    int        `json:"shift"`
 	units    []epub.Unit
 }
 
@@ -93,7 +94,7 @@ func (s *Server) pasteList(id string, at int) (any, error) {
 	}
 	defer b.Close()
 	v := s.pasteView(id, b)
-	v.At = at
+	v.At, v.Shift = at, s.shiftOf(id)
 	return v, nil
 }
 

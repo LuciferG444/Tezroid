@@ -12,10 +12,11 @@ function h (tag, props, ...kids) {
   e.append(...kids.flat().filter(x => x != null && x !== false))
   return e
 }
-async function api (path, body) {
+async function api (path, body, shift) {
   // Chapter numbers can change when a novel gets chapters in between. The server
   // refuses requests that still use the old ones.
-  const at = book?.id && !/^(open|update|web|library)\b/.test(path) && (body?.b === book.id || path.includes('b=' + book.id)) ? { 'X-Place': book.id + ':' + (book.shift || 0) } : {}
+  // The paste window changes the novel several times, so it passes its own number.
+  const at = shift !== undefined ? { 'X-Place': body.b + ':' + shift } : book?.id && !/^(open|update|web|library|chapters)\b/.test(path) && (body?.b === book.id || path.includes('b=' + book.id)) ? { 'X-Place': book.id + ':' + (book.shift || 0) } : {}
   const r = await fetch('/api/' + path, body === undefined ? { headers: at } : { method: 'POST', headers: { 'Content-Type': 'application/json', ...at }, body: JSON.stringify(body) })
   const v = await r.json()
   if (r.headers.get('X-Moved')) placeLost()

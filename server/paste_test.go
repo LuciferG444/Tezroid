@@ -131,6 +131,14 @@ func TestBoldChoice(t *testing.T) {
 	if o.Bold != "off" || !strings.Contains(v.HTML, "A <b>dark</b> hall") {
 		t.Fatal(o, v.HTML)
 	}
+	// Chapters can be added right after it: no old copy keeps the file busy.
+	c.s.mu.Lock()
+	n := len(c.s.closing)
+	c.s.mu.Unlock()
+	if n == 0 {
+		t.Error("the book from before is not known, so Windows could not replace its file")
+	}
+	c.must("/api/chapters/add", M{"b": id, "num": 3, "html": said(3)}, nil)
 	if c.fails("/api/bold", map[string]any{"b": id, "bold": "x"}) == "" {
 		t.Error("accepted")
 	}

@@ -68,14 +68,18 @@ const pasteBox = run(async (id, how, at = 0) => {
     try {
       if (mode === 'add') {
         const n = num.value === '' ? null : +num.value; const name = title.value.trim() || `Chapter ${n}`
-        v = await api('chapters/add', { b: id, num: n, title: title.value, html, after: +after.value }); dirty = true
+        v = await api('chapters/add', { b: id, num: n, title: title.value, html, after: +after.value }, v.shift); dirty = true
         lists(v.at); num.value = n === null ? '' : nextMissing(v, Math.floor(n)); say(`Added “${name}”.` + (n === null ? '' : ` Next is chapter ${num.value}.`))
       } else {
         const c = row(); if (c.made && !sure.checked) { fail('Tick the box first, because you made notes or changes in this chapter.'); return }
-        v = await api('chapters/replace', { b: id, ch: c.ch, title: title.value, html, force: sure.checked }); dirty = true; lists(); which.value = c.ch; say(`Replaced “${c.title}”.`)
+        v = await api('chapters/replace', { b: id, ch: c.ch, title: title.value, html, force: sure.checked }, v.shift); dirty = true; lists(); which.value = c.ch; say(`Replaced “${c.title}”.`)
       }
       title.value = ''; box.replaceChildren(); const k = +which.value; draw(k); $('#dlg').scrollTop = 0
-    } catch (e) { fail(e.message) } finally { busy = false; go.disabled = false; if (err.hidden) named() }
+    } catch (e) {
+      const now = await api('chapters?b=' + id).catch(() => null)
+      if (now && now.shift !== v.shift) { const k = +which.value; v = now; lists(); if (mode === 'replace') draw(k) }
+      fail(e.message)
+    } finally { busy = false; go.disabled = false; if (err.hidden) named() }
   })
   const say = t => { done.replaceChildren(t + ' ', h('button', { type: 'button', className: 'link', onclick: back }, 'Undo')); done.hidden = false }
   const back = run(async () => { if (busy) return; const n = num.value; await api('update/undo', { b: id }); v = await api('chapters?b=' + id); lists(); if (mode === 'add' && v.numbered) num.value = nextMissing(v, 0); done.textContent = 'Taken back.'; draw(+which.value); if (n === '') num.value = ''; named() })

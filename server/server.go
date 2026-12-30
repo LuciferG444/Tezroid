@@ -187,6 +187,18 @@ func (s *Server) book(id string) (*epub.Book, error) {
 	return b, nil
 }
 
+// retire closes a book a little later, because requests in flight may still be
+// reading it. swapBook closes it at once. The caller holds s.mu.
+func (s *Server) retire(o *epub.Book) {
+	s.closing = append(s.closing, o)
+	time.AfterFunc(30*time.Second, func() {
+		o.Close()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.closing = slices.DeleteFunc(s.closing, func(b *epub.Book) bool { return b == o })
+	})
+}
+
 // keep registers an open book. The caller holds s.mu.
 func (s *Server) keep(b *epub.Book) {
 	busy := ""
@@ -195,14 +207,7 @@ func (s *Server) keep(b *epub.Book) {
 	}
 	for id, o := range s.open {
 		if id != busy {
-			// Requests in flight may still be reading; close a little later.
-			s.closing = append(s.closing, o)
-			time.AfterFunc(30*time.Second, func() {
-				o.Close()
-				s.mu.Lock()
-				defer s.mu.Unlock()
-				s.closing = slices.DeleteFunc(s.closing, func(b *epub.Book) bool { return b == o })
-			})
+			s.retire(o)
 			delete(s.open, id)
 			delete(s.text, id)
 		}

@@ -14,7 +14,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 	"unicode"
 
 	xdraw "golang.org/x/image/draw"
@@ -90,7 +89,7 @@ func (s *Server) saveRefined(b *epub.Book, r epub.Refined) (any, error) {
 	s.mu.Lock()
 	if s.open[b.ID] == b {
 		delete(s.open, b.ID)
-		time.AfterFunc(30*time.Second, b.Close) // requests may still be reading
+		s.retire(b)
 	}
 	s.mu.Unlock()
 	b, err := s.book(b.ID)
