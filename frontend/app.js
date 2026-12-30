@@ -4,7 +4,7 @@ const THEMES = [['light', 'Light'], ['sepia', 'Sepia'], ['gray', 'Gray'], ['dark
 const COLORS = [['blue', 'Blue'], ['green', 'Green'], ['red', 'Red']]
 const PAPERS = { White: '#ffffff', Cream: '#fbf5e6', Sepia: '#f0e2c4', Green: '#dcebdc', 'Light gray': '#d9dbda', Gray: '#4a4d4c', 'Dark blue': '#17202e', Black: '#000000' }
 const INKS = { Black: '#000000', 'Dark gray': '#3a3d3c', Brown: '#4b3520', 'Dark blue': '#1d3557', 'Light gray': '#c4c8c6', White: '#ffffff', Amber: '#f0c27a', 'Light green': '#a8d5a2' }
-const ui = { theme: 'light', color: 'blue', paper: '', ink: '', size: 18, lead: 1.6, width: 42, side: 22, font: 'Literata', mode: 'scroll', cols: 1, hideBars: true, keepOn: true, volume: false, slide: true, marks: true, lang: 'English', task: 'translate', extra: '', voice: '', voiceM: '', voiceF: '', voiceBy: {}, cast: true, rate: 1, asked: false, autoNext: true }
+const ui = { theme: 'light', color: 'blue', paper: '', ink: '', size: 18, lead: 1.6, width: 42, side: 22, font: 'Literata', weight: 400, space: 0, para: 0.85, indent: 0, align: 'start', mode: 'scroll', cols: 1, hideBars: true, keepOn: true, volume: false, slide: true, marks: true, lang: 'English', task: 'translate', extra: '', voice: '', voiceM: '', voiceF: '', voiceBy: {}, cast: true, rate: 1, asked: false, autoNext: true }
 let S = {}, book = null, toc = [], edited = new Set(), ch = 0, orig = false, cache = new Map(), panel = '', tools = null, sel = [], editing = null, token = 0, loadedAt = 0, marks = [], fixes = 0, shownSrc = ''
 
 /* ---------- look ---------- */
@@ -13,6 +13,7 @@ function look () {
   const r = document.documentElement.style
   tint()
   r.setProperty('--size', ui.size + 'px'); r.setProperty('--lead', ui.lead); r.setProperty('--width', ui.width + 'rem'); r.setProperty('--font', fontOf(ui.font))
+  r.setProperty('--weight', ui.weight); r.setProperty('--space', ui.space + 'em'); r.setProperty('--para', ui.para + 'em'); r.setProperty('--indent', ui.indent + 'em'); r.setProperty('--align', ui.align)
   $('#view').classList.toggle('pages', ui.mode === 'pages')
   $('#page').classList.toggle('marks', ui.marks)
   r.setProperty('--side', ui.side + 'px')
@@ -137,7 +138,7 @@ function choose (v) {
 // show opens the text, where the reader stopped or at a chapter.
 function show (v, to) {
   narStop(); nv = null; $('#novel').hidden = true
-  book = { ...v.book, web: v.web, shift: v.shift }; names = v; marks = v.marks; edited = new Set(v.edited); cache.clear(); orig = !!to?.orig; toc = orig ? v.raw : v.toc; sel = []; fixes = v.fixes; shownSrc = ''; voiceLang = ''; artOpen(); drawOrig()
+  book = { ...v.book, bold: v.bold, web: v.web, shift: v.shift }; names = v; marks = v.marks; edited = new Set(v.edited); cache.clear(); orig = !!to?.orig; toc = orig ? v.raw : v.toc; sel = []; fixes = v.fixes; shownSrc = ''; voiceLang = ''; artOpen(); drawOrig()
   $('#library').hidden = true; $('#reader').hidden = false; $('#toc').hidden = true; closePanel()
   if (to?.ch != null) load(to.ch, { frag: to.frag, block: to.block }); else load(Math.min(book.progress.ch, book.chapters - 1), { block: book.progress.block })
   if (edited.size) refreshToc()
@@ -337,6 +338,48 @@ function selected () {
   }
   return { text: s.toString().trim(), blocks: l, at, rect: r.getBoundingClientRect() }
 }
+/* Bold and italic by hand. The words are read as they look, so the text that is
+   saved says all about them. */
+function runsOf (e) {
+  const base = +getComputedStyle($('#page')).fontWeight || 400; const l = []; let at = 0
+  const walk = (n, tags) => {
+    for (const c of n.childNodes) {
+      if (c.nodeType === 3) {
+        if (!c.data) continue
+        const s = getComputedStyle(c.parentNode); l.push({ n: c, at, text: c.data, b: +s.fontWeight >= 600 && +s.fontWeight > base, i: s.fontStyle === 'italic', tags }); at += c.data.length
+      } else if (c.nodeType === 1) {
+        const t = c.tagName.toLowerCase()
+        if (t === 'br') l.push({ br: true }); else if (t !== 'rt' && t !== 'rp') walk(c, /^(sup|sub|u|s)$/.test(t) ? [...tags, t] : tags)
+      }
+    }
+  }
+  walk(e, []); return l
+}
+const spanIn = (e, r) => { // where a selection starts and ends in a paragraph, in characters
+  const q = document.createRange(); q.selectNodeContents(e); const all = q.toString().length; const a = e.contains(r.startContainer) ? (q.setEnd(r.startContainer, r.startOffset), q.toString().length) : 0
+  q.selectNodeContents(e); return [a, e.contains(r.endContainer) ? (q.setEnd(r.endContainer, r.endOffset), q.toString().length) : all]
+}
+const pickedText = () => { const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return []; const r = s.getRangeAt(0); return [...blocks()].filter(e => r.intersectsNode(e)).map(e => ({ e, n: +e.dataset.b, span: spanIn(e, r) })).filter(x => x.span[1] > x.span[0]) }
+const isAll = k => { let any = false; for (const x of pickedText()) for (const r of runsOf(x.e)) if (!r.br && r.at < x.span[1] && r.at + r.text.length > x.span[0] && r.text.trim()) { if (!r[k]) return false; any = true } return any }
+const format = run(async k => {
+  if (!book || orig || editing) return
+  const l = pickedText(); if (!l.length) return
+  const on = !isAll(k)
+  const items = l.map(x => {
+    const out = []
+    for (const r of runsOf(x.e)) {
+      if (r.br) { out.push({ br: true }); continue }
+      const cut = [0, Math.min(Math.max(x.span[0] - r.at, 0), r.text.length), Math.min(Math.max(x.span[1] - r.at, 0), r.text.length), r.text.length]
+      for (let j = 0; j < 3; j++) if (cut[j + 1] > cut[j]) { const p = { ...r, text: r.text.slice(cut[j], cut[j + 1]) }; if (j === 1) p[k] = on; const o = out.at(-1); if (o && !o.br && o.b === p.b && o.i === p.i && o.tags.join() === p.tags.join()) o.text += p.text; else out.push(p) }
+    }
+    return { block: x.n, text: out.map(p => { if (p.br) return '<br>'; const t = p.text.replace(/[ \n\t\r]+/g, ' '); const w = [p.b && 'b', p.i && 'i', ...p.tags].filter(Boolean); return t.trim() ? w.map(z => `<${z}>`).join('') + t + w.reverse().map(z => `</${z}>`).join('') : t }).join('') }
+  })
+  await api('format', { b: book.id, ch, items }); const y = view.scrollTop; edited.add(ch); changed([ch]); await reload(); if (!paged()) view.scrollTop = y
+  // The same words stay selected, so that one can go on.
+  const spot = (n, at) => { let c = at; const w = document.createTreeWalker($(`#page [data-b="${n}"]`), 4); let t; let last; while ((t = w.nextNode())) { last = t; if (c <= t.length) return [t, c]; c -= t.length } return [last, last?.length || 0] }
+  const a = spot(l[0].n, l[0].span[0]); const z = spot(l.at(-1).n, l.at(-1).span[1]); if (a[0] && z[0]) { getSelection().setBaseAndExtent(...a, ...z); showSel() }
+  refreshToc()
+})
 function hideSel () { $('#seltools').hidden = true }
 const endSel = () => { hideSel(); getSelection().removeAllRanges() }
 /* Selected words get a strip of choices at the bottom. The strip shows up when
@@ -350,7 +393,7 @@ const showSel = wait(() => {
     selKey = s.text; setChrome(false); t.dataset.kind = 'sel'
     const short = s.text.length <= 80 && !s.text.includes('\n')
     const go = (mode) => () => { sel = s.blocks; endSel(); if (mode) { ui.task = mode; saveUI() } aiScope = 'sel'; openPanel('ai') }
-    t.replaceChildren(...[h('button', { onclick: () => { endSel(); A.copy(s.text, ''); toast('Copied.') } }, 'Copy'), ...orig ? [] : [short && h('button', { onclick: () => { endSel(); fixWord({ find: s.text }) } }, 'Fix word'), h('button', { onclick: () => { endSel(); startEdit(s.blocks[0]) } }, 'Edit'), h('button', { title: 'Take these words out everywhere, such as a line that a website added', onclick: () => { endSel(); const p = $(`#page [data-b="${s.blocks[0]}"]`).textContent.trim().length; cutBox({ find: s.text.replace(/\n+/g, '\n'), line: s.text.length >= p * 0.8 }) } }, 'Remove'), h('button', { onclick: () => { endSel(); editNote({ ch, ...s.at, quote: s.text.replace(/\s+/g, ' ') }) } }, 'Note'), h('button', { title: 'Read aloud from here', onclick: () => { endSel(); narStart(ch, s.blocks[0]) } }, 'Listen'), ui.cast && h('button', { title: 'Choose who says this line', onclick: () => { endSel(); speakerOf(s.blocks) } }, 'Speaker'), h('button', { onclick: go('translate') }, 'Translate'), h('button', { title: 'Make a picture of this scene', onclick: () => { endSel(); artScene(s.blocks) } }, 'Picture'), h('button', { onclick: go('fix') }, 'Improve with AI'), edited.has(ch) && h('button', { onclick: run(async () => { endSel(); for (const b of s.blocks) await api('revert', { b: book.id, ch, block: b }); changed([ch]); await reload(); refreshToc() }) }, 'Undo changes')]].filter(Boolean))
+    t.replaceChildren(...[h('button', { onclick: () => { endSel(); A.copy(s.text, ''); toast('Copied.') } }, 'Copy'), ...orig ? [] : [short && h('button', { onclick: () => { endSel(); fixWord({ find: s.text }) } }, 'Fix word'), h('button', { onclick: () => { endSel(); startEdit(s.blocks[0]) } }, 'Edit'), ...[['b', 'B', 'Bold'], ['i', 'I', 'Italic']].map(([k, t, n]) => { const on = isAll(k); return h('button', { className: 'fmt-' + k, 'aria-label': on ? 'Take off ' + n.toLowerCase() : n, 'aria-pressed': String(on), onclick: () => format(k) }, t) }), h('button', { title: 'Take these words out everywhere, such as a line that a website added', onclick: () => { endSel(); const p = $(`#page [data-b="${s.blocks[0]}"]`).textContent.trim().length; cutBox({ find: s.text.replace(/\n+/g, '\n'), line: s.text.length >= p * 0.8 }) } }, 'Remove'), h('button', { onclick: () => { endSel(); editNote({ ch, ...s.at, quote: s.text.replace(/\s+/g, ' ') }) } }, 'Note'), h('button', { title: 'Read aloud from here', onclick: () => { endSel(); narStart(ch, s.blocks[0]) } }, 'Listen'), ui.cast && h('button', { title: 'Choose who says this line', onclick: () => { endSel(); speakerOf(s.blocks) } }, 'Speaker'), h('button', { onclick: go('translate') }, 'Translate'), h('button', { title: 'Make a picture of this scene', onclick: () => { endSel(); artScene(s.blocks) } }, 'Picture'), h('button', { onclick: go('fix') }, 'Improve with AI'), edited.has(ch) && h('button', { onclick: run(async () => { endSel(); for (const b of s.blocks) await api('revert', { b: book.id, ch, block: b }); changed([ch]); await reload(); refreshToc() }) }, 'Undo changes')]].filter(Boolean))
     t.hidden = false; t.scrollLeft = 0
     if (paged() && view.scrollLeft % step()) view.scrollLeft = Math.round(view.scrollLeft / step()) * step() // dragging a handle to the edge moves the page
 }, 260)
@@ -434,7 +477,7 @@ function openPanel (p) {
 const drawPanel = run(async () => { const p = panel; const k = await ({ search: pSearch, names: pNames, notes: pNotes, art: pArt, ai: pAI, look: pLook, voice: pVoice })[p](); if (panel === p) $('#panel').replaceChildren(h('h2', {}, k[0], h('button', { className: 'quiet', title: 'Close', onclick: () => openPanel(p) }, '✕')), ...k.slice(1).filter(Boolean)) })
 const field = (label, el) => h('label', { className: 'f' }, h('span', {}, label), el)
 const seg = (opts, val, on) => { const d = h('div', { className: 'seg' }); const draw = () => d.replaceChildren(...opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: () => { val = v; draw(); on(v) } }, t))); draw(); return d }
-const range = (label, k, min, max, st) => field(label, h('input', { type: 'range', min, max, step: st, value: ui[k], oninput: e => { ui[k] = +e.target.value; relook() } }))
+const range = (label, k, min, max, st, say) => { const o = h('output', {}, say(ui[k])); return h('label', { className: 'f' }, h('span', {}, label, o), h('input', { type: 'range', min, max, step: st, value: ui[k], oninput: e => { ui[k] = +e.target.value; o.textContent = say(ui[k]); relook() } })) }
 
 const hex = c => { const m = c.match(/\d+/g); return c[0] === '#' ? c : '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') }
 const shown = k => hex(ui[k] || (k === 'paper' ? getComputedStyle(view).backgroundColor : getComputedStyle($('#page')).color))
@@ -452,11 +495,10 @@ function contrast () {
 }
 async function pLook () {
   const theme = [...tintSegs(() => { if (!book) redraw() }), colors('Background color', 'paper', PAPERS), colors('Text color', 'ink', INKS), contrast()]
-  return ['Text and page', range('Text size', 'size', 13, 34, 1),
+  return ['Font and page', ...fontPart(), h('h3', {}, 'Page'),
     h('div', { className: 'f' }, h('span', {}, 'Reading')), seg([['scroll', 'Scroll'], ['pages', 'Pages']], ui.mode, v => { const b = book && place().block; ui.mode = v; look(); saveUI(); if (book) load(ch, { block: b }); redraw() }),
     ui.mode === 'pages' && Math.max(innerWidth, innerHeight) >= 600 && seg([[1, 'One page'], [2, 'Two pages when wide']], ui.cols, v => { ui.cols = v; relook() }),
-    field('Font', h('select', { onchange: e => { ui.font = e.target.value; relook() } }, Object.keys(FONTS).map(f => h('option', { selected: f === ui.font }, f)))),
-    range('Line spacing', 'lead', 1.2, 2.4, 0.05), range('Space at the sides', 'side', 8, 60, 2), ...theme,
+    ...theme,
     ui.mode === 'pages' && check('Slide when the page turns', ui.slide, v => { ui.slide = v; saveUI() }),
     check("Hide the phone's bars while reading", ui.hideBars, v => { ui.hideBars = v; phoneLook(); relook() }),
     check('Keep the screen on while reading', ui.keepOn, v => { ui.keepOn = v; phoneLook(); saveUI() }),
@@ -669,7 +711,7 @@ const libLook = run(async () => {
   dialog(false, h('h2', {}, t), h('p', { id: 'sample' }, 'This is how your novels will look.'), ...k, h('div', { className: 'acts', style: 'margin-top:14px' }, h('button', { className: 'main', onclick: () => $('#dlg').close() }, 'Done')))
   sample()
 })
-// The library has no open page, so its Appearance dialog shows a sample line.
+// The library has no open page, so its Font dialog shows a sample line.
 function sample () { const e = $('#sample'); if (e) { e.style.background = shown('paper'); e.style.color = shown('ink') } }
 const exportBook = run(async (id = book.id) => { toast('Saving…'); const v = await api('export', { b: id }); $('#toast').hidden = true; exported(v.path) })
 
@@ -707,14 +749,14 @@ document.addEventListener('keydown', e => {
   if (!book || $('#dlg').open) return
   if (editing) { if (e.key === 'Escape') stopEdit(false); else if (e.key === 'Enter' && ctrl(e)) { e.preventDefault(); stopEdit(true) } return }
   if (ctrl(e)) {
-    const f = { f: () => { if (panel !== 'search') openPanel('search'); else $('#panel input').focus() }, '=': () => zoom(1), '+': () => zoom(1), '-': () => zoom(-1), arrowright: () => chapterBy(1), arrowleft: () => chapterBy(-1) }[e.key.toLowerCase()]
+    const f = { f: () => { if (panel !== 'search') openPanel('search'); else $('#panel input').focus() }, '=': () => zoom(1), '+': () => zoom(1), '-': () => zoom(-1), b: () => format('b'), i: () => format('i'), arrowright: () => chapterBy(1), arrowleft: () => chapterBy(-1) }[e.key.toLowerCase()]
     if (f && !(e.target.matches('input,textarea') && e.key.startsWith('Arrow'))) { e.preventDefault(); f() }
     return
   }
   if (e.target.matches('input,textarea,select')) { if (e.key === 'Escape') e.target.blur(); return }
   if (e.altKey || e.metaKey || e.ctrlKey || (e.target.matches('button') && (e.key === ' ' || e.key === 'Enter'))) return
   if (e.repeat && (paged() ? view.scrollLeft + view.clientWidth >= view.scrollWidth - 4 || view.scrollLeft < 4 : view.scrollTop + view.clientHeight >= view.scrollHeight - 4 || view.scrollTop < 4) && Date.now() - loadedAt < 700) { e.preventDefault(); return }
-  const f = { ArrowRight: () => turn(1), ArrowLeft: () => turn(-1), PageDown: () => turn(1), PageUp: () => turn(-1), ' ': () => turn(e.shiftKey ? -1 : 1), Home: goTop, End: goEnd, ArrowDown: () => paged() ? turn(1) : (view.scrollTop += 60), ArrowUp: () => paged() ? turn(-1) : (view.scrollTop -= 60), Escape: () => panel ? openPanel(panel) : !$('#toc').hidden ? toggleToc() : run(library)(), c: toggleToc, o: toggleOrig, n: () => openPanel('names'), l: narToggle, s: () => narSkip(1), w: () => narSkip(-1), m: () => openPanel('notes'), b: toggleMark, a: () => openPanel('ai'), i: () => openPanel('art'), h: toNovel }[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+  const f = { ArrowRight: () => turn(1), ArrowLeft: () => turn(-1), PageDown: () => turn(1), PageUp: () => turn(-1), ' ': () => turn(e.shiftKey ? -1 : 1), Home: goTop, End: goEnd, ArrowDown: () => paged() ? turn(1) : (view.scrollTop += 60), ArrowUp: () => paged() ? turn(-1) : (view.scrollTop -= 60), Escape: () => panel ? openPanel(panel) : !$('#toc').hidden ? toggleToc() : run(library)(), c: toggleToc, o: toggleOrig, n: () => openPanel('names'), l: narToggle, s: () => narSkip(1), w: () => narSkip(-1), m: () => openPanel('notes'), b: toggleMark, a: () => openPanel('ai'), i: () => openPanel('art'), f: () => openPanel('look'), h: toNovel }[e.key.length === 1 ? e.key.toLowerCase() : e.key]
   if (f) { e.preventDefault(); f() }
 })
 addEventListener('beforeunload', () => { if (pend) navigator.sendBeacon('/api/progress', JSON.stringify(pend)) })
@@ -724,7 +766,7 @@ addEventListener('DOMContentLoaded', run(async () => {
   try { document.body.dataset.theme = localStorage.theme || 'light'; document.body.dataset.color = localStorage.color || 'blue' } catch {}
   try {
     const s = await api('settings')
-    Object.assign(ui, s.ui || {}); look()
+    Object.assign(ui, s.ui || {}); await loadFonts().catch(() => {}); look()
     await (ui.room === 'writer' ? enterWriter() : library())
   } finally { phoneSync(); A.ready() }
   poll(); artPoll()

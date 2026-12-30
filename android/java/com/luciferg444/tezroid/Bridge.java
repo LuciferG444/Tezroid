@@ -29,6 +29,9 @@ final class Bridge {
 
     @JavascriptInterface public void copy(final String t, final String html) { ui(new Runnable() { @Override public void run() { a.copy(t, html); } }); }
 
+    /** What was copied, for a button, because holding a finger on an empty box is hard to find. */
+    @JavascriptInterface public String paste() { return a.paste(); }
+
     @JavascriptInterface public void browse(final String u) { ui(new Runnable() { @Override public void run() { a.browse(u); } }); }
 
     @JavascriptInterface public void backup() { ui(new Runnable() { @Override public void run() { a.backup(); } }); }

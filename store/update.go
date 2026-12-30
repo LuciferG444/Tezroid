@@ -177,6 +177,9 @@ func (s *Store) Undo(id string) (Shift, error) {
 }
 
 func moveProgress(p *Progress, h Shift, was int) {
+	if *p == (Progress{}) {
+		return // not started: it starts at the new first chapter
+	}
 	in := min(max(p.Frac*float64(was)-float64(p.Ch), 0), 1)
 	if to := h.At(p.Ch); to >= 0 {
 		p.Ch = to
@@ -302,4 +305,62 @@ func (s *Store) Touched(id string) func(ch int) bool {
 
 func NewBefore(chapters int, index, swapped []int, added int) *Before {
 	return &Before{chapters, index, swapped, added, time.Now().UnixMilli()}
+}
+
+// Replaced clears what belonged to the old text of a chapter. Notes stay, as
+// notes on the whole chapter.
+func (s *Store) Replaced(id string, ch int, title string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lib[id] == nil {
+		return errors.New("this book is not in your library")
+	}
+	var errs []error
+	keep := func(err error) { errs = append(errs, err) }
+	keep(s.putChapter(id, ch, nil))
+	if p := s.removedPath(id); exists(p) {
+		var r Removed
+		keep(Load(p, &r))
+		if _, have := r[ch]; have {
+			if delete(r, ch); len(r) == 0 {
+				keep(os.Remove(p))
+			} else {
+				keep(Save(p, r))
+			}
+		}
+	}
+	if p := filepath.Join(s.bookDir(id), "marks.json"); exists(p) {
+		var l []Mark
+		keep(Load(p, &l))
+		for i := range l {
+			if m := &l[i]; m.Ch == ch && m.Block >= 0 {
+				if m.Block, m.At = 0, 0; m.Note != "" {
+					m.Block = -1
+				}
+			}
+		}
+		keep(Save(p, l))
+		delete(s.marks, id)
+	}
+	if v, err := s.loadVoices(id); err == nil && len(v.Lines) > 0 {
+		for k := range v.Lines {
+			if strings.HasPrefix(k, strconv.Itoa(ch)+":") {
+				delete(v.Lines, k)
+			}
+		}
+		keep(Save(s.voicePath(id), v))
+	}
+	var r epub.Refined
+	if Load(s.refinePath(id), &r) == nil {
+		for i := range r.TOC {
+			if r.TOC[i].Ch == ch {
+				r.TOC[i].Title = title
+			}
+		}
+		if !r.Empty() {
+			keep(Save(s.refinePath(id), r))
+		}
+	}
+	s.rev++
+	return errors.Join(errs...)
 }

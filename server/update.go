@@ -309,17 +309,8 @@ func (s *Server) updateApply(v struct {
 	if err != nil {
 		return nil, err
 	}
-	if info != nil { // from now on chapters are added to this book, not built anew
-		for k := range info.Chapters {
-			if !info.Grown {
-				info.Chapters[k].At = k + 1
-			}
-		}
-		info.Grown, info.Going, info.New, info.Wait = true, false, false, nil
-		shiftInfo(info, g.Index)
-		if err := s.setWeb(v.Book, info); err != nil {
-			return nil, err
-		}
+	if err := s.byHand(v.Book, info, g); err != nil {
+		return nil, err
 	}
 	s.setSeen(nil)
 	return map[string]int{"added": n, "replaced": len(swap), "kept": skipped}, nil
@@ -676,6 +667,7 @@ func (s *Server) beside(i *web.Info, k int, after map[int]int, units []epub.Unit
 }
 
 func (s *Server) updateRoutes() {
+	s.pasteRoutes()
 	post(s, "/api/update/file", s.updateFile)
 	post(s, "/api/update/link", func(v struct {
 		Book string `json:"b"`

@@ -17,6 +17,9 @@ import (
 
 var ncxText = regexp.MustCompile(`(?s)(<(?:\w+:)?text>)(.*?)(</(?:\w+:)?text>)`)
 
+// Escape makes text safe for XML.
+func Escape(s string) string { return escape(s) }
+
 func escape(s string) string {
 	var b bytes.Buffer
 	_ = xml.EscapeText(&b, []byte(s))
@@ -109,12 +112,16 @@ func (b *Book) Export(dst string, edits func(ch int) map[int]Edit, m *rules.Matc
 			if isCh {
 				ed = edits(ch)
 			}
-			if len(ed) == 0 && len(inCh[ch]) == 0 && m.Empty() && name != b.NavPath && !b.loose && !o.starts(ch) {
+			same := len(ed) == 0 && len(inCh[ch]) == 0 && m.Empty() && name != b.NavPath && !b.loose && !o.starts(ch)
+			if same && b.Own.Bold == BoldKeep {
 				break
 			}
 			raw, e := ReadEntry(z)
 			if e != nil {
 				return e
+			}
+			if same && !b.mayBold(raw) {
+				break
 			}
 			doc, e := ParseHTML(raw)
 			if e != nil {
@@ -134,6 +141,10 @@ func (b *Book) Export(dst string, edits func(ch int) map[int]Edit, m *rules.Matc
 			if isCh {
 				bl := Blocks(doc)
 				gone := Overlay(bl, ed, m)
+				if !b.soften(Body(doc), bl, ed) && same {
+					break
+				}
+				writePlain(doc)
 				b.placePics(bl, name, inCh[ch])
 				o.anchors(ch, bl)
 				for _, n := range gone {

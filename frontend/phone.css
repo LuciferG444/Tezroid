@@ -270,3 +270,20 @@ body.typing #seltools[data-kind=write]{bottom:49px;border-radius:0;box-shadow:no
 .guide img{width:min(100%,270px)}
 .guide ol{padding-left:20px}.guide li{margin:7px 0}
 h2 .how{white-space:nowrap}
+
+/* fonts */
+.fonts{max-height:252px;border-radius:12px;overscroll-behavior:contain}
+.fontrow [role=radio]{min-height:44px;font-size:17px;align-items:center;border-radius:9px}
+.fontrow [role=radio]:hover{background:none}
+.fontrow>.quiet{min-width:44px}
+.fontacts{align-items:center}
+#edit{font-weight:var(--weight)}
+
+/* pasted chapters */
+.p-top{grid-template-columns:96px 1fr}.p-top.two{grid-template-columns:1fr}
+.p-num{font-size:16px;min-height:44px}
+.p-miss{max-height:none}.chip{min-height:38px;padding:6px 14px}
+.p-tools{display:flex;gap:14px;align-items:center;margin-top:12px}.p-tools button:first-child{flex:1}
+.p-box{height:min(34vh,300px);border-radius:12px;font-size:16px}
+.p-box{height:min(28vh,240px)}
+#dlg .p-box~.acts,#dlg>div:has(.p-box)~.acts{margin-top:14px}

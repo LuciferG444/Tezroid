@@ -20,6 +20,7 @@ type Edit struct {
 	Sig  string `json:"g,omitempty"` // which AI task produced it
 	Tr   bool   `json:"r,omitempty"` // made from a translation
 	At   int64  `json:"a"`           // unix ms; rules before this are already in Text
+	Fmt  bool   `json:"f,omitempty"` // Text says all about bold and italic
 }
 
 // ApplyRules replaces words inside a block even when formatting tags split them.
@@ -126,6 +127,7 @@ func (b *Book) View(ch int, edits map[int]Edit, m *rules.Matcher) (string, int, 
 	if body == nil {
 		return "", 0, nil
 	}
+	b.soften(body, blocks, edits)
 	var fix func(n *html.Node)
 	fix = func(n *html.Node) {
 		for c := n.FirstChild; c != nil; {
@@ -202,6 +204,8 @@ func (b *Book) attrs(n *html.Node, base string, css map[string]string) {
 			for _, c := range strings.Fields(a.Val) {
 				style += css[c]
 			}
+		case plainAttr:
+			style += plainStyle(a.Val)
 		case "src":
 			if n.Data == "img" && !strings.Contains(a.Val, ":") {
 				p := (&url.URL{Path: "/res/" + b.ID + "/" + b.Resolve(base, a.Val)}).String()
@@ -236,6 +240,7 @@ var (
 	cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
 	cssRule    = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
 	cssClass   = regexp.MustCompile(`^[a-zA-Z0-9]*\.([\w-]+)$`)
+	boldRE     = regexp.MustCompile(`font-weight\s*:\s*(?:bold|[6-9]00)`)
 	cssKeep    = regexp.MustCompile(`(?i)(?:^|[;\s])(text-align\s*:\s*(?:center|right)|font-style\s*:\s*italic|font-weight\s*:\s*(?:bold|[6-9]00))`)
 )
 

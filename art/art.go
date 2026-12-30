@@ -131,7 +131,7 @@ func Add(dir string, p Picture, data []byte) (Picture, error) {
 	}
 	p.W, p.H = cfg.Width, cfg.Height
 	if kind != "jpeg" || max(p.W, p.H) > maxEdge {
-		src, _, err := image.Decode(bytes.NewReader(data))
+		src, err := Decode(data)
 		if err != nil {
 			return p, errors.New("this picture is damaged")
 		}

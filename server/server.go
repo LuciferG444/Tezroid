@@ -30,6 +30,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"tezreader/ai"
+	"tezreader/art"
 	"tezreader/epub"
 	"tezreader/pdf"
 	"tezreader/rules"
@@ -285,7 +286,7 @@ func (s *Server) opened(b *epub.Book) (any, error) {
 		i := s.webInfo(b.ID) // from a link, the reader chose where it starts
 		gap = epub.Gaps(names, i == nil || i.Grown)
 	}
-	return map[string]any{"gap": gap, "shift": s.shiftOf(b.ID), "web": s.webView(b.ID), "summary": sum, "ownSummary": b.Own.About != nil, "noToc": b.NoTOC && len(b.Own.TOC) == 0, "book": e, "toc": toc, "raw": b.TOC, "edited": s.St.Edited(b.ID), "marks": s.St.Marks(b.ID), "scan": b.Scan, "fixes": len(s.St.Rules(b.ID))}, nil
+	return map[string]any{"gap": gap, "shift": s.shiftOf(b.ID), "web": s.webView(b.ID), "summary": sum, "ownSummary": b.Own.About != nil, "bold": b.Own.Bold, "noToc": b.NoTOC && len(b.Own.TOC) == 0, "book": e, "toc": toc, "raw": b.TOC, "edited": s.St.Edited(b.ID), "marks": s.St.Marks(b.ID), "scan": b.Scan, "fixes": len(s.St.Rules(b.ID))}, nil
 }
 
 func makeCover(b *epub.Book, dst string) {
@@ -297,7 +298,7 @@ func makeCover(b *epub.Book, dst string) {
 	if err != nil || cfg.Width*cfg.Height > 60_000_000 || cfg.Width == 0 || cfg.Height == 0 {
 		return
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, err := art.Decode(data)
 	if err != nil {
 		return
 	}
@@ -605,7 +606,48 @@ func (s *Server) routes() {
 		if v.Ch < 0 || v.Ch >= len(b.Spine) || v.Block < 0 {
 			return nil, errors.New("that paragraph does not exist")
 		}
-		return ok{}, s.St.PutEdits(v.Book, v.Ch, map[int]epub.Edit{v.Block: {Text: strings.TrimSpace(v.Text), Src: "manual", At: time.Now().UnixMilli()}})
+		return ok{}, s.St.PutEdits(v.Book, v.Ch, map[int]epub.Edit{v.Block: {Text: strings.TrimSpace(v.Text), Src: "manual", At: time.Now().UnixMilli(), Fmt: s.St.Edits(v.Book, v.Ch)[v.Block].Fmt}})
+	})
+	// Bold and italic by hand. The tags in the text say everything about them.
+	post(s, "/api/format", func(v struct {
+		Book  string `json:"b"`
+		Ch    int    `json:"ch"`
+		Items []struct {
+			Block int    `json:"block"`
+			Text  string `json:"text"`
+		} `json:"items"`
+	}) (any, error) {
+		b, err := s.book(v.Book)
+		if err != nil {
+			return nil, err
+		}
+		if v.Ch < 0 || v.Ch >= len(b.Spine) || len(v.Items) == 0 {
+			return nil, errors.New("that chapter does not exist")
+		}
+		set := map[int]epub.Edit{}
+		for _, x := range v.Items {
+			if x.Block < 0 || strings.TrimSpace(x.Text) == "" {
+				return nil, errors.New("that paragraph does not exist")
+			}
+			set[x.Block] = epub.Edit{Text: strings.TrimSpace(x.Text), Src: "manual", At: time.Now().UnixMilli(), Fmt: true}
+		}
+		return ok{}, s.St.PutEdits(v.Book, v.Ch, set)
+	})
+	// What happens to the bold text of a novel.
+	post(s, "/api/bold", func(v struct {
+		Book string `json:"b"`
+		Bold string `json:"bold"`
+	}) (any, error) {
+		b, err := s.book(v.Book)
+		if err != nil {
+			return nil, err
+		}
+		if v.Bold != "" && v.Bold != epub.BoldOff && v.Bold != epub.BoldKeep {
+			return nil, errors.New("unknown choice")
+		}
+		r := s.St.Refined(b.ID)
+		r.Bold = v.Bold
+		return s.saveRefined(b, r)
 	})
 	post(s, "/api/revert", func(v ref) (any, error) { return ok{}, s.St.Revert(v.Book, v.Ch, v.Block) })
 
@@ -662,6 +704,7 @@ func (s *Server) routes() {
 	s.webRoutes()
 	s.updateRoutes()
 	s.refineRoutes()
+	s.fontRoutes()
 	s.get("/api/opening", func(*http.Request) (any, error) {
 		return map[string]int64{"done": pdf.Done.Load(), "total": pdf.Total.Load()}, nil
 	})
@@ -837,10 +880,12 @@ func (s *Server) export(id string) (any, error) {
 
 // outline is what the reader changed about the book, or nil.
 func (s *Server) outline(b *epub.Book) *epub.Outline {
-	if b.Own.Empty() {
+	r := b.Own
+	r.Bold = "" // no matter of the book's lists
+	if r.Empty() {
 		return nil
 	}
-	o := &epub.Outline{Refined: b.Own}
+	o := &epub.Outline{Refined: r}
 	if len(o.TOC) > 0 {
 		o.TOC = s.toc(b)
 	}

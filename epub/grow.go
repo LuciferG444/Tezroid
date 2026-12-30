@@ -22,12 +22,13 @@ import (
 
 // Insert is a chapter to add. Paths are inside the new folder.
 type Insert struct {
-	After int // the file it follows, or -1 for the very start
-	Title string
-	Quiet bool // it goes on from the one before, so it has no line in the contents
-	Path  string
-	Doc   []byte
-	Files map[string]func() ([]byte, error) // pictures and styles it uses
+	After  int // the file it follows, or -1 for the very start
+	Title  string
+	Rename bool // for one that takes the place of another: its title too
+	Quiet  bool // it goes on from the one before, so it has no line in the contents
+	Path   string
+	Doc    []byte
+	Files  map[string]func() ([]byte, error) // pictures and styles it uses
 }
 
 // Grown says where everything is afterwards.
@@ -141,8 +142,10 @@ func (b *Book) Grow(dst string, add []Insert, swap map[int]Insert) (g Grown, err
 		old := t.Ch
 		t.Ch = g.Index[old]
 		fresh(t.Ch)
-		if _, ok := swap[old]; ok {
-			t.Frag = ""
+		if a, ok := swap[old]; ok {
+			if t.Frag = ""; a.Rename {
+				t.Title = a.Title
+			}
 		}
 		level = t.Level
 		all = append(all, t)

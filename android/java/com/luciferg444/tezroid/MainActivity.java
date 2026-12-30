@@ -163,7 +163,10 @@ public final class MainActivity extends Activity implements Engine.Listener {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (picture != null) picture.onReceiveValue(null);
                 picture = cb;
-                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+                String[] want = p.getAcceptTypes(); // pictures, or font files, for which Android has no common type
+                boolean pictures = want == null || want.length == 0 || want[0].length() == 0 || want[0].startsWith("image");
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(pictures ? "image/*" : "*/*");
+                if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 if (!go(i, PICTURE)) { picture = null; return false; }
                 return true;
             }
@@ -408,6 +411,25 @@ public final class MainActivity extends Activity implements Engine.Listener {
         try { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(c); } catch (RuntimeException e) { toast("The text is too long to copy."); }
     }
 
+    String paste() {
+        try {
+            ClipData c = ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
+            if (c == null || c.getItemCount() == 0) return "{}";
+            ClipData.Item i = c.getItemAt(0);
+            CharSequence t = i.getText();
+            return new JSONObject().put("text", t == null ? "" : t.toString()).put("html", i.getHtmlText() == null ? "" : i.getHtmlText()).toString();
+        } catch (Exception e) { return "{}"; }
+    }
+
+    private static Uri[] chosen(Intent d) {
+        if (d == null) return null;
+        ClipData c = d.getClipData();
+        if (c == null || c.getItemCount() == 0) return d.getData() == null ? null : new Uri[] { d.getData() };
+        Uri[] l = new Uri[c.getItemCount()];
+        for (int i = 0; i < l.length; i++) l[i] = c.getItemAt(i).getUri();
+        return l;
+    }
+
     void browse(String u) {
         if (u.startsWith("http://") || u.startsWith("https://")) if (!go(new Intent(Intent.ACTION_VIEW, Uri.parse(u)), 0)) toast("No browser was found.");
     }
@@ -450,7 +472,7 @@ public final class MainActivity extends Activity implements Engine.Listener {
         if (code == FILES) { js("phoneScanAllowed(" + Scan.allowed(this) + ")"); return; }
         final Uri u = result == RESULT_OK && d != null ? d.getData() : null;
         if (code == PICTURE) {
-            if (picture != null) picture.onReceiveValue(u == null ? null : new Uri[] { u });
+            if (picture != null) picture.onReceiveValue(chosen(result == RESULT_OK ? d : null));
             picture = null;
         } else if (code == PICK && result == RESULT_OK && d != null) {
             List<Uri> l = new ArrayList<Uri>();

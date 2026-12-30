@@ -22,10 +22,11 @@ type Refined struct {
 	About  *string `json:"about,omitempty"`
 	TOC    []TOC   `json:"toc,omitempty"`
 	Cover  bool    `json:"cover,omitempty"` // a picture of the reader's own
+	Bold   string  `json:"bold,omitempty"`  // see BoldOff
 }
 
 func (r Refined) Empty() bool {
-	return r.Title == nil && r.Author == nil && r.About == nil && len(r.TOC) == 0 && !r.Cover
+	return r.Title == nil && r.Author == nil && r.About == nil && len(r.TOC) == 0 && !r.Cover && r.Bold == ""
 }
 
 // Meta is what the file itself says.

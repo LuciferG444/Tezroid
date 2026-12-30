@@ -2,7 +2,7 @@
 
 Tezroid is a free, open-source EPUB reader for Android, made for novels. It opens EPUB and PDF books, finds the ones on your phone, gets novels from a link, fixes wrong names across a whole novel, translates chapters with AI, reads aloud, and has a place to write your own novels.
 
-**Download:** [Tezroid.apk](https://github.com/LuciferG444/Tezroid/raw/main/download/Tezroid.apk), version 1.3.0, for Android 8 or newer, on 64-bit ARM phones and tablets.
+**Download:** [Tezroid.apk](https://github.com/LuciferG444/Tezroid/raw/main/download/Tezroid.apk), version 1.4.0, for Android 8 or newer, on 64-bit ARM phones and tablets.
 
 This is the Android edition of [Tez Reader](https://github.com/LuciferG444/Tez-Reader), laid out for a phone.
 
@@ -22,6 +22,9 @@ A newer version installs over the old one and keeps your library.
 - Read by scrolling or in pages, with eight fonts and your own size, spacing and colors. Blue, green or red, from light to black.
 - Novels **from a link**, with new chapters added later.
 - **Update novel**: give an incomplete novel a newer file or a link, and the chapters it does not have are added in the right place. Its page tells you which chapters are missing. Your reading place, notes, name fixes and translations stay, and an update from a file can be undone.
+- **Paste chapters** that you copied. Each goes to its place by its number, and the app asks for the next missing one. You can also replace the text of a chapter.
+- **Fonts**: eight free reading fonts, one of them for Hindi, the fonts of the phone, or a font file of your own, with size, thickness, spacing, indent and alignment.
+- Chapters that a website made **bold** by mistake are shown normally, and you can make selected words bold or italic.
 - **Refine**: finds the chapters of a novel that is all in one piece, and starts each on a page of its own.
 - **Help** with steps and pictures for every feature.
 - Search, bookmarks and notes.

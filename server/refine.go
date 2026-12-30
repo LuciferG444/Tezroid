@@ -160,7 +160,7 @@ func shrink(data []byte, dst string, w int) error {
 	if cfg.Width*cfg.Height > 100_000_000 || cfg.Width == 0 || cfg.Height == 0 {
 		return errors.New("this picture is too large")
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, err := art.Decode(data)
 	if err != nil {
 		return errors.New("this picture is damaged")
 	}
